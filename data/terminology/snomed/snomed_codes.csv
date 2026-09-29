@@ -1,0 +1,17 @@
+snomed_code,canonical_name,icd10_equivalent
+44054006,Type 2 Diabetes Mellitus,E11.9
+38341003,Essential Hypertension,I10
+195967001,Asthma,J45.909
+55822004,Hyperlipidemia,E78.5
+235595009,Gastroesophageal Reflux Disease,K21.9
+279039007,Low Back Pain,M54.5
+21897009,Generalized Anxiety Disorder,F41.1
+68566005,Urinary Tract Infection,N39.0
+54150009,Upper Respiratory Infection,J06.9
+40930008,Hypothyroidism,E03.9
+37796009,Migraine,G43.909
+43116000,Atopic Dermatitis,L20.9
+29303009,Electrocardiogram,
+71651007,Chest X-ray,
+252416005,Echocardiography,
+168731009,Colonoscopy,
