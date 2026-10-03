@@ -1,33 +1,50 @@
 def decision_node(state):
     comparison = state["comparison"]
 
-    total_fields = len(comparison)
-    matched_fields = sum(
-        1 for result in comparison.values()
-        if result["match"]
-    )
+    matched_fields = [
+        field
+        for field, result in comparison.items()
+        if result["match"] is True
+    ]
 
-    if total_fields == 0:
-        match_result = "REVIEW"
+    conflicting_fields = [
+        field
+        for field, result in comparison.items()
+        if result["match"] is False
+    ]
+
+    unavailable_fields = [
+        field
+        for field, result in comparison.items()
+        if result["match"] is None
+    ]
+
+    known_fields = len(matched_fields) + len(conflicting_fields)
+
+    if known_fields == 0:
         confidence = 0.0
+        match_result = "REVIEW"
 
     else:
-        confidence = matched_fields / total_fields
+        confidence = len(matched_fields) / known_fields
 
-        if confidence == 1.0:
-            match_result = "MATCH"
-        elif confidence == 0.0:
+        if len(conflicting_fields) >= 5:
             match_result = "NO_MATCH"
+
+        elif len(conflicting_fields) == 0:
+            match_result = "MATCH"
+
         else:
             match_result = "REVIEW"
 
     print("Match Result:", match_result)
     print("Confidence:", confidence)
+    print("Matched Fields:", matched_fields)
+    print("Conflicting Fields:", conflicting_fields)
+    print("Unavailable Fields:", unavailable_fields)
 
     return {
         **state,
         "match_result": match_result,
-        "confidence": confidence
+        "confidence": confidence,
     }
-
-##bhavitha
