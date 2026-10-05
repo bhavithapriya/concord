@@ -6,6 +6,6 @@ class PatientMatchingState(TypedDict):
     patient_b: dict
     comparison: dict
     evidence: list[str]
+    llm_response: str
     match_result: str
     confidence: float
-    
