@@ -57,6 +57,34 @@ def validate_fhir_resource(resource: dict) -> tuple[bool, list[str]]:
                 "MedicationRequest medication is required"
             )
 
+    elif resource_type == "Procedure":
+        if not resource.get("status"):
+            errors.append("Procedure status is required")
+
+        if not resource.get("subject"):
+            errors.append("Procedure subject is required")
+
+        if not resource.get("code"):
+            errors.append("Procedure code is required")
+
+    elif resource_type == "AllergyIntolerance":
+        if not resource.get("patient"):
+            errors.append(
+                "AllergyIntolerance patient is required"
+            )
+
+        if not resource.get("code"):
+            errors.append(
+                "AllergyIntolerance code is required"
+            )
+
+    elif resource_type == "Bundle":
+        if not resource.get("type"):
+            errors.append("Bundle type is required")
+
+        if not resource.get("entry"):
+            errors.append("Bundle entry is required")
+
     else:
         errors.append(
             f"Unsupported FHIR resource type: {resource_type}"
@@ -65,14 +93,19 @@ def validate_fhir_resource(resource: dict) -> tuple[bool, list[str]]:
     return len(errors) == 0, errors
 
 
-def validate_fhir_patient(patient: dict) -> tuple[bool, list[str]]:
+def validate_fhir_patient(
+    patient: dict,
+) -> tuple[bool, list[str]]:
     """
     Backward-compatible Patient validation.
     """
 
     return validate_fhir_resource(patient)
 
-def validate_fhir_bundle(bundle: dict) -> tuple[bool, list[str]]:
+
+def validate_fhir_bundle(
+    bundle: dict,
+) -> tuple[bool, list[str]]:
     """
     Validate a Concord FHIR R4 Bundle.
     """

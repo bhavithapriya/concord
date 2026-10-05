@@ -19,13 +19,38 @@ def common_patient_to_fhir_medications(
         if not medication.medication:
             continue
 
+        # Normalize source medication status to
+        # valid FHIR R4 MedicationRequest.status
+        source_status = (
+            medication.status or ""
+        ).strip().lower()
+
+        status_mapping = {
+            "active": "active",
+            "on-hold": "on-hold",
+            "on hold": "on-hold",
+            "cancelled": "cancelled",
+            "canceled": "cancelled",
+            "completed": "completed",
+            "stopped": "stopped",
+            "draft": "draft",
+            "entered-in-error": "entered-in-error",
+            "entered in error": "entered-in-error",
+            "unknown": "unknown",
+        }
+
+        fhir_status = status_mapping.get(
+            source_status,
+            "active",
+        )
+
         fhir_medication = {
             "resourceType": "MedicationRequest",
             "id": (
                 f"{patient.concord_patient_id}"
                 f"-medication-{index}"
             ),
-            "status": medication.status or "active",
+            "status": fhir_status,
             "intent": "order",
             "subject": {
                 "reference": (
@@ -39,7 +64,9 @@ def common_patient_to_fhir_medications(
         }
 
         if medication.code:
-            fhir_medication["medicationCodeableConcept"]["coding"] = [
+            fhir_medication[
+                "medicationCodeableConcept"
+            ]["coding"] = [
                 {
                     "code": medication.code,
                     "display": medication.medication,
