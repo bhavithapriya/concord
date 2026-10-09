@@ -1,0 +1,11 @@
+rxnorm_code,medication_name,typical_dose,dose_unit,route,frequency
+860975,Metformin,500,mg,Oral,BID
+197361,Lisinopril,10,mg,Oral,OD
+896188,Albuterol,90,mcg,Inhalation,PRN
+617310,Atorvastatin,20,mg,Oral,OD
+40790,Omeprazole,20,mg,Oral,OD
+161,Acetaminophen,500,mg,Oral,TID
+312961,Sertraline,50,mg,Oral,OD
+197517,Nitrofurantoin,100,mg,Oral,BID
+966,Amoxicillin,500,mg,Oral,TID
+966224,Levothyroxine,75,mcg,Oral,OD

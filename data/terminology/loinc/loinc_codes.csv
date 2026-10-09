@@ -1,0 +1,9 @@
+loinc_code,lab_name,unit_ucum,reference_range
+4548-4,Hemoglobin A1c,%,4.0-5.6
+2345-7,"Glucose, Fasting",mg/dL,70-99
+2093-3,Total Cholesterol,mg/dL,<200
+2160-0,Creatinine,mg/dL,0.6-1.2
+3016-3,TSH,mIU/L,0.4-4.0
+718-7,Hemoglobin,g/dL,12.0-16.0
+2951-2,Sodium,mmol/L,135-145
+6690-2,WBC Count,10*3/uL,4.5-11.0
