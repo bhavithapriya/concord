@@ -1,5 +1,5 @@
 from ai.llm.inference import build_patient_matching_prompt
-from ai.llm.qwen import QwenLLM
+from ai.llm.ling import LingLLM
 
 
 def ai_agent_node(state):
@@ -15,7 +15,7 @@ def ai_agent_node(state):
         evidence=evidence
     )
 
-    llm = QwenLLM()
+    llm = LingLLM()
 
     response = llm.generate(prompt)
 

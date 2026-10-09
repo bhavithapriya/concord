@@ -12,7 +12,7 @@ class QwenLLM(LLM):
     """
     Qwen LLM adapter.
 
-    This class connects the provider-agnostic LLM interface
+    Connects the provider-agnostic LLM interface
     to Qwen through the OpenRouter API.
     """
 
@@ -29,7 +29,8 @@ class QwenLLM(LLM):
 
     def generate(self, prompt: str) -> str:
         """
-        Send a prompt to Qwen and return the generated response.
+        Send a prompt to Qwen through OpenRouter
+        and return the generated response.
         """
 
         response = requests.post(
@@ -50,9 +51,14 @@ class QwenLLM(LLM):
             timeout=60,
         )
 
+        # Temporary debugging information.
+        # This lets us see the actual OpenRouter error
+        # instead of only seeing the HTTP status code.
+        print("OpenRouter status:", response.status_code)
+        print("OpenRouter response:", response.text)
+
         response.raise_for_status()
 
         result = response.json()
 
         return result["choices"][0]["message"]["content"]
-    
