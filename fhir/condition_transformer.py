@@ -27,7 +27,10 @@ def common_patient_to_fhir_conditions(
                 )
             },
             "code": {
-                "text": condition.description or condition.diagnosis
+                "text": (
+                    condition.description
+                    or condition.diagnosis
+                )
             },
         }
 
@@ -35,13 +38,41 @@ def common_patient_to_fhir_conditions(
             fhir_condition["code"]["coding"] = [
                 {
                     "code": condition.code,
-                    "display": condition.description or condition.diagnosis,
+                    "display": (
+                        condition.description
+                        or condition.diagnosis
+                    ),
                 }
             ]
 
+        # Normalize source condition status to FHIR R4 clinicalStatus
         if condition.status:
+            source_status = condition.status.strip().lower()
+
+            status_mapping = {
+                "active": "active",
+                "inactive": "inactive",
+                "resolved": "resolved",
+                "recurrence": "recurrence",
+                "relapse": "recurrence",
+            }
+
+            fhir_status = status_mapping.get(
+                source_status,
+                "active",
+            )
+
             fhir_condition["clinicalStatus"] = {
-                "text": condition.status
+                "coding": [
+                    {
+                        "system": (
+                            "http://terminology.hl7.org/"
+                            "CodeSystem/condition-clinical"
+                        ),
+                        "code": fhir_status,
+                    }
+                ],
+                "text": fhir_status,
             }
 
         if condition.onset_date:

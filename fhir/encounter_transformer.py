@@ -15,10 +15,32 @@ def common_patient_to_fhir_encounters(
         if not encounter.encounter_id:
             continue
 
+        # Normalize source encounter status to valid FHIR R4 Encounter.status
+        source_status = (encounter.status or "").strip().lower()
+
+        status_mapping = {
+            "planned": "planned",
+            "arrived": "arrived",
+            "triaged": "triaged",
+            "in progress": "in-progress",
+            "in-progress": "in-progress",
+            "onleave": "onleave",
+            "on leave": "onleave",
+            "finished": "finished",
+            "completed": "finished",
+            "cancelled": "cancelled",
+            "canceled": "cancelled",
+            "entered in error": "entered-in-error",
+            "entered-in-error": "entered-in-error",
+            "unknown": "unknown",
+        }
+
+        fhir_status = status_mapping.get(source_status, "finished")
+
         fhir_encounter = {
             "resourceType": "Encounter",
             "id": encounter.encounter_id,
-            "status": encounter.status or "finished",
+            "status": fhir_status,
             "subject": {
                 "reference": (
                     f"Patient/"
