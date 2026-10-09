@@ -204,14 +204,287 @@ def validate_hospital_a_records(
     records: list[dict[str, Any]],
 ) -> list[CommonPatient]:
     """
-    Validate normalized Hospital A records
-    using the Concord CommonPatient Pydantic schema.
+    Validate normalized Hospital A records.
     """
 
     validated_records = []
 
     for record in records:
-        validated_record = CommonPatient.model_validate(record)
-        validated_records.append(validated_record)
+        try:
+            validated_record = CommonPatient.model_validate(record)
+            validated_records.append(validated_record)
+
+        except Exception as exc:
+            source_patient_id = record.get("source_patient_id")
+
+            print(
+                f"Validation failed for patient "
+                f"{source_patient_id}: {exc}"
+            )
+
+    return validated_records
+
+def normalize_hospital_b(
+    records: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """
+    Normalize Hospital B JSON records into the Concord common structure.
+    """
+
+    normalized_records = []
+
+    for record in records:
+        patient = record.get("patient", {})
+        contact = patient.get("contact", {})
+        location = patient.get("location", {})
+
+        # -------------------------
+        # Encounters
+        # -------------------------
+        normalized_encounters = []
+
+        for item in record.get("encounters", []):
+            normalized_encounters.append(
+                {
+                    "encounter_id": clean_string(
+                        item.get("encounterId")
+                    ),
+                    "type": clean_string(item.get("type")),
+                    "encounter_date": clean_date(
+                        item.get("date")
+                    ),
+                    "reason": clean_string(item.get("reason")),
+                    "status": clean_string(item.get("status")),
+                }
+            )
+
+        # -------------------------
+        # Conditions
+        # -------------------------
+        normalized_conditions = []
+
+        for item in record.get("conditions", []):
+            normalized_conditions.append(
+                {
+                    "diagnosis": clean_string(
+                        item.get("description")
+                    ),
+                    "code": clean_string(item.get("code")),
+                    "description": clean_string(
+                        item.get("description")
+                    ),
+                    "status": clean_string(item.get("status")),
+                    "onset_date": clean_date(
+                        item.get("onsetDate")
+                    ),
+                }
+            )
+
+        # -------------------------
+        # Medications
+        # -------------------------
+        normalized_medications = []
+
+        for item in record.get("medications", []):
+            normalized_medications.append(
+                {
+                    "medication": clean_string(
+                        item.get("name")
+                    ),
+                    "code": clean_string(
+                        item.get("rxnormCode")
+                    ),
+                    "dose": clean_string(item.get("dose")),
+                    "unit": clean_string(
+                        item.get("doseUnit")
+                    ),
+                    "route": clean_string(item.get("route")),
+                    "frequency": clean_string(
+                        item.get("frequency")
+                    ),
+                    "status": clean_string(
+                        item.get("status")
+                    ),
+                }
+            )
+
+        # -------------------------
+        # Observations
+        # -------------------------
+        normalized_observations = []
+
+        for item in record.get("observations", []):
+            normalized_observations.append(
+                {
+                    "test": clean_string(item.get("name")),
+                    "code": clean_string(
+                        item.get("loincCode")
+                    ),
+                    "value": clean_float(item.get("value")),
+                    "unit": clean_string(item.get("unit")),
+                    "reference_range": clean_string(
+                        item.get("referenceRange")
+                    ),
+                    "observation_date": clean_date(
+                        item.get("date")
+                    ),
+                }
+            )
+
+        # -------------------------
+        # Vital Signs
+        # -------------------------
+        normalized_vitals = []
+
+        for item in record.get("vitals", []):
+            normalized_vitals.append(
+                {
+                    "blood_pressure": clean_string(
+                        item.get("bloodPressure")
+                    ),
+                    "heart_rate": clean_float(
+                        item.get("heartRate")
+                    ),
+                    "temperature": clean_float(
+                        item.get("temperature")
+                    ),
+                    "respiratory_rate": clean_float(
+                        item.get("respiratoryRate")
+                    ),
+                    "spo2": clean_float(item.get("spo2")),
+                    "weight": clean_float(
+                        item.get("weightKg")
+                    ),
+                    "height": clean_float(
+                        item.get("heightCm")
+                    ),
+                    "vital_date": clean_date(
+                        item.get("date")
+                    ),
+                }
+            )
+
+        # -------------------------
+        # Procedures
+        # -------------------------
+        normalized_procedures = []
+
+        for item in record.get("procedures", []):
+            normalized_procedures.append(
+                {
+                    "procedure": clean_string(
+                        item.get("name")
+                    ),
+                    "code": clean_string(
+                        item.get("code")
+                    ),
+                    "procedure_date": clean_date(
+                        item.get("date")
+                    ),
+                    "status": clean_string(
+                        item.get("status")
+                    ),
+                }
+            )
+
+        # -------------------------
+        # Allergies
+        # -------------------------
+        normalized_allergies = []
+
+        for item in record.get("allergies", []):
+            normalized_allergies.append(
+                {
+                    "allergen": clean_string(
+                        item.get("allergen")
+                    ),
+                    "reaction": clean_string(
+                        item.get("reaction")
+                    ),
+                    "severity": clean_string(
+                        item.get("severity")
+                    ),
+                    "status": clean_string(
+                        item.get("status")
+                    ),
+                }
+            )
+
+        # -------------------------
+        # Final Common Patient
+        # -------------------------
+        normalized_record = {
+            "source_patient_id": clean_string(
+                record.get("MRN")
+            ),
+
+            "first_name": clean_string(
+                patient.get("firstName")
+            ),
+            "last_name": clean_string(
+                patient.get("lastName")
+            ),
+            "middle_name": clean_string(
+                patient.get("middleInitial")
+            ),
+
+            "date_of_birth": clean_date(
+                patient.get("birthDate")
+            ),
+            "gender": clean_string(
+                patient.get("sex")
+            ),
+
+            "phone": clean_string(
+                contact.get("phoneNumber")
+            ),
+            "email": clean_string(
+                contact.get("emailAddress")
+            ),
+
+            "address": clean_string(
+                location.get("street")
+            ),
+            "postal_code": clean_string(
+                location.get("postalCode")
+            ),
+            "marital_status": clean_string(
+                patient.get("maritalStatus")
+            ),
+
+            "encounters": normalized_encounters,
+            "conditions": normalized_conditions,
+            "medications": normalized_medications,
+            "observations": normalized_observations,
+            "vital_signs": normalized_vitals,
+            "procedures": normalized_procedures,
+            "allergies": normalized_allergies,
+        }
+
+        normalized_records.append(normalized_record)
+
+    return normalized_records
+
+def validate_hospital_b_records(
+    records: list[dict[str, Any]],
+) -> list[CommonPatient]:
+    """
+    Validate normalized Hospital B records.
+    """
+
+    validated_records = []
+
+    for record in records:
+        try:
+            validated_record = CommonPatient.model_validate(record)
+            validated_records.append(validated_record)
+
+        except Exception as exc:
+            source_patient_id = record.get("source_patient_id")
+
+            print(
+                f"Validation failed for patient "
+                f"{source_patient_id}: {exc}"
+            )
 
     return validated_records

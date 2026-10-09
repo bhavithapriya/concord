@@ -72,7 +72,7 @@ class CommonPatient(BaseModel):
     last_name: str
     middle_name: Optional[str] = None
 
-    date_of_birth: date
+    date_of_birth: Optional[date] = None
     gender: str
 
     phone: Optional[str] = None

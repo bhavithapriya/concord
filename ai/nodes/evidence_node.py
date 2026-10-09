@@ -17,4 +17,3 @@ def evidence_node(state):
         **state,
         "evidence": evidence
     }
-##ka
