@@ -18,20 +18,23 @@ class QwenLLM(LLM):
 
     def __init__(self):
         self.api_key = os.getenv("OPENROUTER_API_KEY")
-
-        if not self.api_key:
-            raise ValueError(
-                "OPENROUTER_API_KEY was not found in the environment."
-            )
-
         self.url = "https://openrouter.ai/api/v1/chat/completions"
         self.model = "qwen/qwen3.8-27b:free"
+
+    def _offline_fallback(self, prompt: str) -> str:
+        """Return a deterministic fallback for local/offline runs."""
+        return (
+            "Offline fallback response: OPENROUTER_API_KEY is not configured, "
+            "so no external LLM request was sent."
+        )
 
     def generate(self, prompt: str) -> str:
         """
         Send a prompt to Qwen through OpenRouter
         and return the generated response.
         """
+        if not self.api_key:
+            return self._offline_fallback(prompt)
 
         response = requests.post(
             self.url,

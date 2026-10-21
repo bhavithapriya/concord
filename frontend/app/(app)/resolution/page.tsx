@@ -1,0 +1,82 @@
+"use client";
+import { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
+import { Modal } from "@/components/ui/Modal";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { Status } from "@/components/ui/Status";
+import { AnalysisPanel, ConfidenceBar, FactorList, OutcomeChip, RecordCard, TierChip, recommendation } from "@/components/healthcare/Case";
+import { useStore } from "@/lib/store";
+import { hasConflict, outcomeOf } from "@/lib/similarity";
+import type { CaseStatus } from "@/lib/types";
+type Kind = "confirm" | "reject" | "correct" | "unlink" | null;
+const REJECT = ["Different person", "Different date of birth", "Data entry error", "Other"], UNLINK = ["Wrong patient", "Linked in error", "Data entry error", "Other"];
+const TONE: Record<CaseStatus, "ok" | "info" | "warn" | "err"> = { Open: "info", Pending: "warn", Escalated: "err", Confirmed: "ok", Rejected: "info", Unlinked: "warn", "Auto-matched": "ok", "Auto-rejected": "info" };
+
+function Inner() {
+  const sp = useSearchParams(), router = useRouter(), s = useStore();
+  const { cases, loading, error, reload, thresholds, revealed } = s;
+  const [k, setK] = useState<Kind>(null), [note, setNote] = useState(""), [reason, setReason] = useState(""), [ack, setAck] = useState(false), [fi, setFi] = useState(0), [side, setSide] = useState<"a" | "b">("a"), [val, setVal] = useState("");
+  if (error) return <ErrorState message={error} onRetry={reload} />;
+  if (loading && !cases.length) return <Skeleton rows={8} />;
+  const c = cases.find((x) => x.id === sp.get("c")) ?? cases.find((x) => !x.auto) ?? cases[0];
+  if (!c) return <EmptyState title="No identity resolution cases require review." />;
+  const conflict = hasConflict(c.fields), outcome = c.auto ?? outcomeOf(c.confidence, conflict, thresholds);
+  const done = ["Confirmed", "Rejected", "Unlinked"].includes(c.status);
+  const open = (x: Exclude<Kind, null>) => { setK(x); setNote(""); setAck(false); setVal(""); setFi(0); setSide("a"); setReason(x === "reject" ? REJECT[0] : UNLINK[0]); };
+  const close = () => setK(null);
+  const join = (r?: string) => (r ? `${r}. ` : "") + note.trim();
+  const confirmDecision = (status: "Confirmed" | "Rejected") => { const n = join(status === "Rejected" ? reason : undefined); close(); s.stepUp("record this decision", () => s.decide(c.id, status, n), false); };
+  return (
+    <>
+      <PageHeader title="Identity Resolution" description="Compare two patient records and record a decision." />
+      <section className="panel mb-4">
+        <div className="flex flex-wrap items-center gap-3 border-b border-line p-3">
+          <label className="text-xs text-mute">Case <select className="ml-1 rounded border border-line bg-surf px-2 py-1 text-sm text-ink" value={c.id} onChange={(e) => router.push(`/resolution?c=${e.target.value}`)}>{cases.map((x) => <option key={x.id}>{x.id}</option>)}</select></label>
+          <Status tone={TONE[c.status]}>{c.status}</Status><span className="text-xs text-mute">Priority {c.priority} · open {c.age} · {c.reviewer}</span></div>
+        {c.stale && <div role="status" className="flex items-center gap-3 bg-infobg p-3 text-info">Data was corrected, so the confidence below is out of date.<button className="btn text-ink" onClick={() => s.rerun(c.id)}>Re-run analysis</button></div>}
+        {done && <div className="bg-infobg p-3 text-info">Decision recorded: {c.status.toLowerCase()}. Use Undo in the notice or Keep pending to reopen.</div>}
+      </section>
+      <div className="grid gap-4 lg:grid-cols-[1fr_200px_1fr]">
+        <RecordCard side="a" id={c.patientAId} fields={c.fields} revealed={revealed} />
+        <section className="panel h-fit p-4 text-center"><div className="text-xs text-mute">Match confidence</div><div className="text-4xl font-semibold">{c.confidence}%</div><ConfidenceBar value={c.confidence} t={thresholds} /><div aria-hidden className="my-2 text-2xl text-mute">↔</div><TierChip c={c.confidence} t={thresholds} />
+          <div className="mt-3 text-xs text-mute">AI recommendation<div className="mt-1"><OutcomeChip o={outcome} /></div></div><p className="mt-3 text-xs text-mute">AI-assisted analysis. A reviewer makes the decision.</p></section>
+        <RecordCard side="b" id={c.patientBId} fields={c.fields} revealed={revealed} />
+      </div>
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <section className="panel"><div className="border-b border-line p-3.5"><h3 className="font-semibold">Why was this sent for review?</h3></div><FactorList fields={c.fields} recommendation={recommendation(c.confidence, conflict, thresholds)} /></section>
+        <section className="panel"><div className="border-b border-line p-3.5"><h3 className="font-semibold">Audit trail</h3></div><ul className="divide-y divide-line">{c.log.map((l, i) => <li key={i} className="px-4 py-3">{l.text}<div className="text-xs text-mute">{l.at}</div></li>)}</ul></section>
+      </div>
+      <div className="mt-4"><AnalysisPanel run={c.run} /></div>
+      <div className="sticky bottom-0 z-[7] mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surf p-3 shadow">
+        <b className="mr-auto">Decision</b>
+        {c.auto ? <><button className="btn" onClick={() => s.spot(c.id)}>Spot check OK</button><button className="btn" onClick={() => s.flag(c.id)}>Flag for review</button></> : <>
+          <button className="btn btn-primary" disabled={c.status === "Confirmed"} onClick={() => open("confirm")}>Confirm match</button>
+          <button className="btn btn-danger" disabled={c.status === "Rejected"} onClick={() => open("reject")}>Reject match</button>
+          <button className="btn" onClick={() => s.decide(c.id, "Pending", "")}>Keep pending</button><button className="btn" onClick={() => s.decide(c.id, "Escalated", "")}>Escalate</button>
+          <button className="btn" onClick={() => open("correct")}>Correct data</button>{c.status === "Confirmed" && <button className="btn btn-danger" onClick={() => open("unlink")}>Unlink match</button>}</>}
+      </div>
+
+      <Modal open={k === "confirm"} title="Confirm match?" onClose={close} footer={<><button className="btn" onClick={close}>Cancel</button><button className="btn btn-primary" disabled={conflict && !ack} onClick={() => confirmDecision("Confirmed")}>Confirm match</button></>}>
+        <p className="text-mute">This links {c.patientAId} and {c.patientBId} as the same patient. The decision is written to the audit log.</p>
+        {conflict && <label className="flex items-center gap-2"><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} /> I compared the conflicting fields</label>}
+        <label className="block text-mute">Note (optional)<textarea className="field" rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label></Modal>
+      <Modal open={k === "reject"} title="Reject match?" onClose={close} footer={<><button className="btn" onClick={close}>Cancel</button><button className="btn btn-primary" onClick={() => confirmDecision("Rejected")}>Reject match</button></>}>
+        <p className="text-mute">{c.patientAId} and {c.patientBId} stay separate patients. The decision is written to the audit log.</p>
+        <label className="block text-mute">Reason (required)<select className="field" value={reason} onChange={(e) => setReason(e.target.value)}>{REJECT.map((x) => <option key={x}>{x}</option>)}</select></label>
+        <label className="block text-mute">Note (optional)<textarea className="field" rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label></Modal>
+      <Modal open={k === "unlink"} title="Unlink match?" onClose={close} footer={<><button className="btn" onClick={close}>Cancel</button><button className="btn btn-primary" disabled={!note.trim()} onClick={() => { const n = join(reason); close(); s.stepUp("unlink this match", () => s.decide(c.id, "Unlinked", n), true); }}>Unlink match</button></>}>
+        <p className="text-mute">{c.patientAId} and {c.patientBId} become separate patients again. Anything already shared may need follow-up. The decision is logged.</p>
+        <label className="block text-mute">Reason<select className="field" value={reason} onChange={(e) => setReason(e.target.value)}>{UNLINK.map((x) => <option key={x}>{x}</option>)}</select></label>
+        <label className="block text-mute">Note (required)<textarea className="field" rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label></Modal>
+      <Modal open={k === "correct"} title="Correct record data" onClose={close} footer={<><button className="btn" onClick={close}>Cancel</button><button className="btn btn-primary" disabled={!val.trim() || !note.trim()} onClick={() => { s.correct(c.id, fi, side, val.trim(), note.trim()); close(); }}>Apply correction</button></>}>
+        <p className="text-mute">Fix a value that was entered wrongly. The change is logged and the analysis must be re-run.</p>
+        <label className="block text-mute">Field<select className="field" value={fi} onChange={(e) => setFi(+e.target.value)}>{c.fields.map((f, i) => <option key={f.label} value={i}>{f.label}</option>)}</select></label>
+        <label className="block text-mute">Record<select className="field" value={side} onChange={(e) => setSide(e.target.value as "a" | "b")}><option value="a">Hospital A</option><option value="b">Hospital B</option></select></label>
+        <label className="block text-mute">New value<input className="field" value={val} onChange={(e) => setVal(e.target.value)} /></label>
+        <label className="block text-mute">Note (required)<textarea className="field" rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label></Modal>
+    </>
+  );
+}
+export default function ResolutionPage() { return <Suspense fallback={<Skeleton rows={8} />}><Inner /></Suspense>; }

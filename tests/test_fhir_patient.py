@@ -31,7 +31,7 @@ def test_common_patient_to_fhir():
     assert result["name"][0]["given"] == ["Vamakshi", "H"]
 
     assert result["birthDate"] == "1950-09-07"
-    assert result["gender"] == "F"
+    assert result["gender"] == "female"
 
     assert result["telecom"][0]["system"] == "phone"
     assert result["telecom"][1]["system"] == "email"
