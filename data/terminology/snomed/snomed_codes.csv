@@ -1,16 +1,59 @@
 snomed_code,canonical_name,icd10_equivalent
 44054006,Type 2 Diabetes Mellitus,E11.9
-38341003,Essential Hypertension,I10
-195967001,Asthma,J45.909
-55822004,Hyperlipidemia,E78.5
-235595009,Gastroesophageal Reflux Disease,K21.9
-279039007,Low Back Pain,M54.5
-21897009,Generalized Anxiety Disorder,F41.1
-68566005,Urinary Tract Infection,N39.0
-54150009,Upper Respiratory Infection,J06.9
+46635009,Type 1 Diabetes Mellitus,E10.9
 40930008,Hypothyroidism,E03.9
-37796009,Migraine,G43.909
+34486009,"Thyrotoxicosis, Unspecified",E05.90
+55822004,Hyperlipidemia,E78.5
+414910001,"Obesity, Unspecified",E66.9
+34713006,"Vitamin D Deficiency, Unspecified",E55.9
+38341003,Essential Hypertension,I10
+53741008,Atherosclerotic Heart Disease,I25.10
+429007001,"Heart Failure, Unspecified",I50.9
+42717000,"Atrial Fibrillation, Unspecified",I48.91
+230690007,"Cerebral Infarction, Unspecified",I63.9
+128060009,Varicose Veins of Unspecified Lower Extremity,I83.90
+195967001,Asthma,J45.909
+13645005,Chronic Obstructive Pulmonary Disease,J44.9
+54150009,"Acute Upper Respiratory Infection, Unspecified",J06.9
+233604007,"Pneumonia, Unspecified Organism",J18.9
+10509002,"Acute Bronchitis, Unspecified",J20.9
+61582004,"Allergic Rhinitis, Unspecified",J30.9
+68566005,Urinary Tract Infection,N39.0
+709044004,"Chronic Kidney Disease, Unspecified",N18.9
+14669001,"Acute Kidney Failure, Unspecified",N17.9
+95570007,Calculus of Kidney,N20.0
+235595009,Gastroesophageal Reflux Disease,K21.9
+155660002,"Gastritis, Unspecified, Without Bleeding",K29.70
+14760008,"Constipation, Unspecified",K59.00
+427218005,Irritable Bowel Syndrome Without Diarrhea,K58.9
+197321003,"Fatty Liver, Not Elsewhere Classified",K76.0
+37796009,"Migraine, Unspecified, Not Intractable",G43.909
+398057008,"Tension-Type Headache, Unspecified",G44.209
+84757009,"Epilepsy, Unspecified, Not Intractable",G40.909
+302226006,"Polyneuropathy, Unspecified",G62.9
+21897009,Generalized Anxiety Disorder,F41.1
+35489007,"Depression, Unspecified",F32.A
+24160002,Primary Insomnia,F51.01
+279039007,"Low Back Pain, Unspecified",M54.50
+239853006,"Osteoarthritis of Knee, Unspecified",M17.9
+57676002,"Joint Pain, Unspecified",M25.50
+420543003,"Panniculitis, Unspecified",M79.3
 43116000,Atopic Dermatitis,L20.9
+40977000,"Dermatitis, Unspecified",L30.9
+49436004,"Urticaria, Unspecified",L50.9
+5262007,Tinea Corporis,B35.4
+10295004,Chronic Viral Hepatitis B Without Delta-Agent,B18.1
+62247000,"Iron Deficiency Anemia, Unspecified",D50.9
+271737000,"Anemia, Unspecified",D64.9
+80182007,"Irregular Menstruation, Unspecified",N92.6
+30722002,"Amenorrhea, Unspecified",N91.2
+9826008,"Conjunctivitis, Unspecified",H10.9
+60541005,Presbyopia,H52.4
+27173000,"Headache, Unspecified",R51.9
+386661006,"Fever, Unspecified",R50.9
+49727002,"Cough, Unspecified",R05.9
+21522001,Unspecified Abdominal Pain,R10.9
+25064002,Dizziness and Giddiness,R42
 29303009,Electrocardiogram,
 71651007,Chest X-ray,
 252416005,Echocardiography,

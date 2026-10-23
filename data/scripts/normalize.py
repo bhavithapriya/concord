@@ -6,8 +6,8 @@ and the backend/ingestion side. Ground truth is NOT part of this output.
 import csv, json, os
 
 BASE = os.path.join(os.path.dirname(__file__), "..")
-SYN = os.path.join(BASE, "data", "synthetic")
-PROCESSED = os.path.join(BASE, "data", "processed")
+SYN = os.path.join(BASE, "synthetic")
+PROCESSED = os.path.join(BASE, "processed")
 
 COMMON_FIELDS = ["record_id", "source_hospital", "patient_source_id", "first_name", "last_name",
                   "middle_name", "dob_iso", "gender", "phone", "email", "street", "city", "postal_code",
@@ -37,7 +37,8 @@ def main():
     os.makedirs(PROCESSED, exist_ok=True)
     rows = []
 
-    a_rows = list(csv.DictReader(open(os.path.join(SYN, "hospital_a.csv"))))
+    with open(os.path.join(SYN, "hospital_a.csv"), newline="", encoding="utf-8") as f:
+        a_rows = list(csv.DictReader(f))
     for r in a_rows:
         rows.append({
             "record_id": f"A-{r['Encounter_ID']}", "source_hospital": "A",
@@ -54,7 +55,8 @@ def main():
             "lab_unit": r["Lab_Unit"],
         })
 
-    b_data = json.load(open(os.path.join(SYN, "hospital_b.json")))
+    with open(os.path.join(SYN, "hospital_b.json"), encoding="utf-8") as f:
+        b_data = json.load(f)
     for p in b_data:
         pt = p["patient"]
         cond_by_enc = {c["encounterId"]: c for c in p["conditions"]}
@@ -80,7 +82,7 @@ def main():
                 "lab_value": obs.get("value", ""), "lab_unit": obs.get("unit", ""),
             })
 
-    with open(os.path.join(PROCESSED, "normalized_records.csv"), "w", newline="") as f:
+    with open(os.path.join(PROCESSED, "normalized_records.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=COMMON_FIELDS)
         w.writeheader()
         w.writerows(rows)

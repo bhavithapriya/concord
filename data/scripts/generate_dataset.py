@@ -1,7 +1,7 @@
 """
 CONCORD Dataset v1 generator — Jhansi's part.
 Implements the workflow from the Work Specification doc:
-  1. 500 master synthetic identities
+  1. 600 master synthetic identities
   2. 300 shared, 100 A-only, 100 B-only
   3. Hospital A -> flat CSV, Hospital B -> nested JSON
   4. Controlled variations (names, dates, gender labels, field names, terminology)
@@ -22,16 +22,16 @@ fake = Faker("en_IN")
 Faker.seed(42)
 
 BASE = os.path.join(os.path.dirname(__file__), "..")
-SYN = os.path.join(BASE, "data", "synthetic")
+SYN = os.path.join(BASE,  "synthetic")
 GT = os.path.join(BASE, "ground_truth")
 
-N_MASTER = 500
-N_SHARED = 300
-N_A_ONLY = 100
-N_B_ONLY = 100
-N_HARD_NEGATIVES = 30
+N_MASTER = 600
+N_SHARED = 360
+N_A_ONLY = 120
+N_B_ONLY = 120
+N_HARD_NEGATIVES = 36
 
-CASE_TARGETS = {"Easy": 100, "Moderate": 90, "Difficult": 60, "Ambiguous": 50}  # sums to 300
+CASE_TARGETS = {"Easy": 120, "Moderate": 108, "Difficult": 72, "Ambiguous": 60}  # sums to 360
 
 
 # ---------- helpers: identity generation ----------
@@ -150,7 +150,7 @@ def gen_encounter_row_a(patient_id, identity, case_type, enc_num, enc_id_prefix)
         "Lab_Test": lab_name, "Lab_Code": lab_code, "Lab_Value": round(random.uniform(*lab_range), 1),
         "Lab_Unit": lab_unit, "Reference_Range": ref_range, "Lab_Date": enc_date.strftime("%d/%m/%Y"),
         "Blood_Pressure": f"{random.randint(105,150)}/{random.randint(65,95)}",
-        "Heart_Rate": random.randint(60, 100), "Temperature": round(random.uniform(97.5, 99.5), 1),
+        "Heart_Rate": random.randint(60, 100), "Temperature": round(random.uniform(36.5, 37.5), 1),
         "Respiratory_Rate": random.randint(12, 20), "SpO2": random.randint(94, 100),
         "Weight": round(random.uniform(45, 95), 1), "Height": round(random.uniform(150, 185), 1),
         "Vital_Date": enc_date.strftime("%d/%m/%Y"),
@@ -185,7 +185,7 @@ def gen_patient_json_b(patient_id, identity, case_type, n_encounters):
 
         patient["encounters"].append({"encounterId": enc_id, "type": random.choice(["Outpatient", "Inpatient", "Emergency"]),
                                        "date": enc_date, "reason": dx_label, "status": "Completed"})
-        patient["conditions"].append({"encounterId": enc_id, "code": snomed, "icd10": icd10, "description": dx_label,
+        patient["conditions"].append({"encounterId": enc_id, "code": snomed.strip(), "icd10": icd10, "description": dx_label,
                                        "status": "Active", "onsetDate": enc_date})
         patient["medications"].append({"encounterId": enc_id, "name": med[1], "rxnormCode": med[0], "dose": med[2],
                                         "doseUnit": med[3], "route": med[4], "frequency": med[5], "status": "Active"})
@@ -281,7 +281,7 @@ def main():
     os.makedirs(GT, exist_ok=True)
 
     # master_patients.csv
-    with open(os.path.join(SYN, "master_patients.csv"), "w", newline="") as f:
+    with open(os.path.join(SYN, "master_patients.csv"), "w", newline="", encoding="utf-8") as f:
         fields = ["master_id", "first_name", "last_name", "middle_name", "dob", "gender",
                    "phone", "email", "street", "city", "postal_code", "marital_status"]
         w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
@@ -299,17 +299,17 @@ def main():
                 "Blood_Pressure","Heart_Rate","Temperature","Respiratory_Rate","SpO2","Weight","Height","Vital_Date",
                 "Procedure","Procedure_Code","Procedure_Date","Procedure_Status","Allergen","Reaction","Severity",
                 "Allergy_Status"]
-    with open(os.path.join(SYN, "hospital_a.csv"), "w", newline="") as f:
+    with open(os.path.join(SYN, "hospital_a.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=a_fields)
         w.writeheader()
         w.writerows(hospital_a_rows)
 
     # hospital_b.json
-    with open(os.path.join(SYN, "hospital_b.json"), "w") as f:
+    with open(os.path.join(SYN, "hospital_b.json"), "w", encoding="utf-8") as f:
         json.dump(hospital_b_patients, f, indent=2)
 
     # ground_truth.csv
-    with open(os.path.join(GT, "ground_truth.csv"), "w", newline="") as f:
+    with open(os.path.join(GT, "ground_truth.csv"), "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["hospital_a_patient_id", "hospital_b_patient_id", "ground_truth", "case_type"])
         w.writerows(ground_truth_rows)
