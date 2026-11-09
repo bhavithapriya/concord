@@ -7,6 +7,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Status } from "@/components/ui/Status";
 import { AnalysisPanel, ConfidenceBar, FactorList, OutcomeChip, RecordCard, TierChip, recommendation } from "@/components/healthcare/Case";
+import { isMock } from "@/lib/api";
 import { useStore } from "@/lib/store";
 import { hasConflict, outcomeOf } from "@/lib/similarity";
 import type { CaseStatus } from "@/lib/types";
@@ -14,7 +15,7 @@ type Kind = "confirm" | "reject" | "correct" | "unlink" | null;
 const REJECT = ["Different person", "Different date of birth", "Data entry error", "Other"], UNLINK = ["Wrong patient", "Linked in error", "Data entry error", "Other"];
 const TONE: Record<CaseStatus, "ok" | "info" | "warn" | "err"> = { Open: "info", Pending: "warn", Escalated: "err", Confirmed: "ok", Rejected: "info", Unlinked: "warn", "Auto-matched": "ok", "Auto-rejected": "info" };
 
-function Inner() {
+function DemoResolution() {
   const sp = useSearchParams(), router = useRouter(), s = useStore();
   const { cases, loading, error, reload, thresholds, revealed } = s;
   const [k, setK] = useState<Kind>(null), [note, setNote] = useState(""), [reason, setReason] = useState(""), [ack, setAck] = useState(false), [fi, setFi] = useState(0), [side, setSide] = useState<"a" | "b">("a"), [val, setVal] = useState("");
@@ -30,7 +31,7 @@ function Inner() {
   const confirmDecision = (status: "Confirmed" | "Rejected") => { const n = join(status === "Rejected" ? reason : undefined); close(); s.stepUp("record this decision", () => s.decide(c.id, status, n), false); };
   return (
     <>
-      <PageHeader title="Identity Resolution" description="Compare two patient records and record a decision." />
+      <PageHeader title="Identity Resolution" description="Compare two patient records and record a decision. Synthetic demo data." />
       <section className="panel mb-4">
         <div className="flex flex-wrap items-center gap-3 border-b border-line p-3">
           <label className="text-xs text-mute">Case <select className="ml-1 rounded border border-line bg-surf px-2 py-1 text-sm text-ink" value={c.id} onChange={(e) => router.push(`/resolution?c=${e.target.value}`)}>{cases.map((x) => <option key={x.id}>{x.id}</option>)}</select></label>
@@ -79,4 +80,25 @@ function Inner() {
     </>
   );
 }
-export default function ResolutionPage() { return <Suspense fallback={<Skeleton rows={8} />}><Inner /></Suspense>; }
+function MatchingDependency() {
+  return (
+    <>
+      <PageHeader title="Patient Matching" description="Run Concord matching against two source patient records." />
+      <section className="panel p-5">
+        <h2 className="font-semibold">Source-record identifiers are unavailable</h2>
+        <p className="mt-2 text-sm text-mute">
+          The matching API requires PatientSource source-record UUIDs. The available patient API returns Concord patient UUIDs only, and those identifiers cannot be used for matching. No source-record listing endpoint is configured in this frontend.
+        </p>
+        <p className="mt-3 text-sm text-mute">
+          Matching is disabled until a confirmed backend API can provide the source-record UUIDs for the selected patients. No request is sent with Concord patient IDs.
+        </p>
+      </section>
+    </>
+  );
+}
+
+export default function ResolutionPage() {
+  return isMock
+    ? <Suspense fallback={<Skeleton rows={8} />}><DemoResolution /></Suspense>
+    : <MatchingDependency />;
+}

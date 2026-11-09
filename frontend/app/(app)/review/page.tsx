@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -7,10 +7,18 @@ import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Status } from "@/components/ui/Status";
 import { TierChip } from "@/components/healthcare/Case";
+import { api, ApiError, isMock } from "@/lib/api";
 import { useMask, useStore } from "@/lib/store";
+import type { FeedbackResponse, MatchResultId, PendingReview, ReviewId, ReviewResponse } from "@/lib/types";
+
 const TABS = [["review", "Needs review"], ["match", "Auto-matched"], ["nomatch", "Auto-rejected"], ["all", "All"]] as const;
 const STAT = ["All", "Open", "Pending", "Escalated", "Confirmed", "Rejected", "Unlinked"];
-export default function ReviewPage() {
+
+function messageOf(error: unknown) {
+  return error instanceof ApiError ? error.message : "The request failed. Check the connection and try again.";
+}
+
+function DemoReviewPage() {
   const { cases, loading, error, reload, thresholds } = useStore(); const m = useMask();
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("review"), [pri, setPri] = useState("All"), [st, setSt] = useState("All");
   const openN = cases.filter((c) => !c.auto && ["Open", "Pending", "Escalated"].includes(c.status)).length;
@@ -31,7 +39,163 @@ export default function ReviewPage() {
               <td className="td">{c.priority === "High" ? <b>High</b> : c.priority}</td><td className="td">{c.reviewer}</td>
               <td className="td">{["Open", "Confirmed", "Rejected", "Auto-matched", "Auto-rejected"].includes(c.status) ? c.status : <Status tone={c.status === "Escalated" ? "err" : "warn"}>{c.status}</Status>}</td></tr>)}</tbody></table></div>)}
       </section>
-      <p className="mt-4 text-xs text-mute">Synthetic data only.</p>
+      <p className="mt-4 text-xs text-mute">Synthetic demo data only.</p>
     </>
   );
+}
+
+function FeedbackPanel({ reviewId }: { reviewId: ReviewId }) {
+  const [items, setItems] = useState<FeedbackResponse[]>([]);
+  const [feedbackType, setFeedbackType] = useState("");
+  const [feedbackText, setFeedbackText] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await api.getFeedback(reviewId);
+      setItems(response.items);
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [reviewId]);
+  useEffect(() => { void load(); }, [load]);
+
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (submitting || !feedbackType.trim()) return;
+    setSubmitting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await api.submitFeedback(reviewId, {
+        feedback_type: feedbackType.trim(),
+        ...(feedbackText.trim() ? { feedback_text: feedbackText.trim() } : {}),
+      });
+      setFeedbackType("");
+      setFeedbackText("");
+      setNotice("Feedback saved for future evaluation.");
+      await load();
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <section className="mt-3 rounded border border-line p-3">
+      <h4 className="font-medium">Reviewer feedback</h4>
+      <form className="mt-2 grid gap-2 sm:grid-cols-[1fr_2fr_auto]" onSubmit={submit}>
+        <label className="text-xs text-mute">Feedback type
+          <input required maxLength={30} className="field mt-1" value={feedbackType} onChange={(e) => setFeedbackType(e.target.value)} />
+        </label>
+        <label className="text-xs text-mute">Feedback text (optional)
+          <input className="field mt-1" value={feedbackText} onChange={(e) => setFeedbackText(e.target.value)} />
+        </label>
+        <button className="btn btn-primary self-end" type="submit" disabled={submitting || !feedbackType.trim()}>{submitting ? "Saving…" : "Submit feedback"}</button>
+      </form>
+      {notice && <p role="status" className="mt-2 text-sm text-ok">{notice}</p>}
+      {error && <p role="alert" className="mt-2 text-sm text-err">{error}</p>}
+      {loading ? <p className="mt-2 text-sm text-mute">Loading feedback…</p> : items.length ? (
+        <ul className="mt-3 divide-y divide-line">{items.map((item) => <li key={item.feedback_id} className="py-2 text-sm">
+          <b>{item.feedback_type}</b>{item.feedback_text && <span>: {item.feedback_text}</span>}<time className="ml-2 text-xs text-mute">{new Date(item.created_at).toLocaleString()}</time>
+        </li>)}</ul>
+      ) : <p className="mt-2 text-sm text-mute">No feedback has been submitted for this review.</p>}
+      <p className="mt-2 text-xs text-mute">Feedback is stored for future evaluation; it does not automatically fine-tune the LLM.</p>
+    </section>
+  );
+}
+
+function LiveReviewPage() {
+  const { user } = useStore();
+  const [items, setItems] = useState<PendingReview[]>([]);
+  const [completed, setCompleted] = useState<ReviewResponse[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<MatchResultId | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await api.getPendingReviews(50, 0);
+      setItems(response.items);
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const decide = async (item: PendingReview, human_decision: "MATCH" | "NO_MATCH") => {
+    if (busy) return;
+    setBusy(item.match_result_id);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await api.submitHumanDecision(item.match_result_id, {
+        human_decision,
+        ...(user?.name ? { reviewer: user.name } : {}),
+      });
+      setCompleted((previous) => [response, ...previous.filter((review) => review.review_id !== response.review_id)]);
+      setNotice(`Decision ${human_decision} saved for ${item.match_result_id}.`);
+      await load();
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <>
+      <PageHeader title="Review Queue" description="Review AI-flagged patient matches and record a human decision." />
+      {notice && <p role="status" className="mb-3 rounded border border-line bg-surf p-3 text-sm text-ok">{notice}</p>}
+      {error && <div role="alert" className="mb-3 rounded border border-err bg-errbg p-3 text-sm text-err">{error}<button className="btn ml-3" onClick={() => void load()}>Retry</button></div>}
+      <section className="panel">
+        {loading && !items.length ? <Skeleton rows={5} /> : !loading && !error && !items.length ? <EmptyState title="No pending reviews." hint="New AI REVIEW decisions will appear here." /> : items.length > 0 && (
+          <div className="max-h-[70vh] overflow-auto"><table className="w-full text-[13px]">
+            <thead><tr>{["Match result", "Concord patient A", "Concord patient B", "AI decision", "Confidence", "Matched fields", "Conflicting fields", "Reason", "Created", "Decision"].map((heading) => <th key={heading} scope="col" className="th sticky top-0 bg-surf">{heading}</th>)}</tr></thead>
+            <tbody>{items.map((item) => <tr key={item.match_result_id} className="align-top hover:bg-canvas">
+              <td className="td font-mono text-xs">{item.match_result_id}</td>
+              <td className="td font-mono text-xs">{item.concord_patient_id_a}</td>
+              <td className="td font-mono text-xs">{item.concord_patient_id_b}</td>
+              <td className="td"><Status tone="warn">{item.ai_decision}</Status></td>
+              <td className="td">{(item.confidence * 100).toFixed(1)}%</td>
+              <td className="td">{item.matched_fields.length ? item.matched_fields.join(", ") : "None"}</td>
+              <td className="td">{item.conflicting_fields.length ? item.conflicting_fields.join(", ") : "None"}</td>
+              <td className="td">{item.reason ?? "No reason provided"}</td>
+              <td className="td whitespace-nowrap">{new Date(item.created_at).toLocaleString()}</td>
+              <td className="td whitespace-nowrap"><div className="flex gap-1">
+                <button className="btn btn-primary" disabled={busy !== null} onClick={() => void decide(item, "MATCH")}>{busy === item.match_result_id ? "Saving…" : "Confirm match"}</button>
+                <button className="btn btn-danger" disabled={busy !== null} onClick={() => void decide(item, "NO_MATCH")}>Reject match</button>
+              </div></td>
+            </tr>)}</tbody>
+          </table></div>
+        )}
+      </section>
+      {!!completed.length && <section className="panel mt-4 p-4">
+        <h2 className="font-semibold">Recently reviewed</h2>
+        <p className="mt-1 text-xs text-mute">Submit or retrieve feedback using the review ID returned by the decision API.</p>
+        <div className="mt-3 space-y-3">{completed.map((review) => <article key={review.review_id} className="rounded border border-line p-3">
+          <p className="text-sm"><b>{review.human_decision}</b> · Match result <span className="font-mono">{review.match_result_id}</span></p>
+          <p className="text-xs text-mute">Review ID: <span className="font-mono">{review.review_id}</span>{review.reviewed_at && ` · ${new Date(review.reviewed_at).toLocaleString()}`}</p>
+          <FeedbackPanel reviewId={review.review_id} />
+        </article>)}</div>
+      </section>}
+    </>
+  );
+}
+
+export default function ReviewPage() {
+  return isMock ? <DemoReviewPage /> : <LiveReviewPage />;
 }
