@@ -1,8 +1,8 @@
-from backend.app.schemas.matching import (
+from app.schemas.matching import (
     MatchingRequest,
     MatchingResponse,
 )
-from backend.app.schemas.patient import (
+from app.schemas.patient import (
     PatientBase,
     PatientCreate,
     PatientResponse,

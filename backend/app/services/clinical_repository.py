@@ -2,7 +2,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from backend.app.models.clinical import (
+from app.models.clinical import (
     Encounter,
     Condition,
     Medication,
@@ -10,7 +10,7 @@ from backend.app.models.clinical import (
     Procedure,
     Allergy,
 )
-from backend.app.schemas.common_patient import CommonPatient
+from app.schemas.common_patient import CommonPatient
 
 
 def save_clinical_records(

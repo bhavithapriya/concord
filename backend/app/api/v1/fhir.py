@@ -3,9 +3,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from backend.app.core.database import get_db
-from backend.app.models.patient import ConcordPatient
-from backend.app.services.fhir_service import patient_model_to_common
+from app.core.database import get_db
+from app.models.patient import ConcordPatient
+from app.services.fhir_service import patient_model_to_common
 
 from fhir.patient_transformer import common_patient_to_fhir
 from fhir.validator import validate_fhir_resource

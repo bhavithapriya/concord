@@ -1,7 +1,7 @@
 from sqlalchemy.orm import Session
 
-from backend.app.models.patient import ConcordPatient
-from backend.app.models.clinical import (
+from app.models.patient import ConcordPatient
+from app.models.clinical import (
     Encounter,
     Condition,
     Medication,
@@ -10,7 +10,7 @@ from backend.app.models.clinical import (
     Allergy,
 )
 
-from backend.app.schemas.common_patient import (
+from app.schemas.common_patient import (
     CommonPatient,
     Encounter as CommonEncounter,
     Condition as CommonCondition,

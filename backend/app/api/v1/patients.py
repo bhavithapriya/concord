@@ -3,9 +3,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from backend.app.core.database import get_db
-from backend.app.models.patient import ConcordPatient
-from backend.app.schemas.patient import (
+from app.core.database import get_db
+from app.models.patient import ConcordPatient
+from app.schemas.patient import (
     PatientCreate,
     PatientResponse,
     PatientUpdate,

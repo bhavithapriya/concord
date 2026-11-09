@@ -3,7 +3,7 @@ from typing import Any
 
 import pandas as pd
 
-from backend.app.schemas.common_patient import CommonPatient
+from app.schemas.common_patient import CommonPatient
 
 
 DATA_DIR = Path(__file__).resolve().parents[3] / "data"

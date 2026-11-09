@@ -3,14 +3,14 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from backend.app.core.database import get_db
-from backend.app.models.match_result import MatchResult
-from backend.app.models.patient_source import PatientSource
-from backend.app.schemas.matching import (
+from app.core.database import get_db
+from app.models.match_result import MatchResult
+from app.models.patient_source import PatientSource
+from app.schemas.matching import (
     MatchingRequest,
     MatchingResponse,
 )
-from backend.app.services.ai_matching import run_patient_matching
+from app.services.ai_matching import run_patient_matching
 
 router = APIRouter(
     prefix="/matching",
@@ -72,7 +72,11 @@ def run_matching(
             if value["match"] is False
         ],
         terminology_mappings=[],
-        reason="; ".join(result["evidence"]),
+        reason="; ".join(
+            [result["llm_reason"], *result["evidence"]]
+            if result["llm_reason"]
+            else result["evidence"]
+        ),
     )
 
     db.add(match_result)
@@ -96,10 +100,39 @@ def create_test_match_result(
     request: MatchingRequest,
     db: Session = Depends(get_db),
 ):
+    source_a_records = (
+        db.query(PatientSource)
+        .filter(PatientSource.concord_patient_id == request.patient_a_id)
+        .all()
+    )
+    source_b_records = (
+        db.query(PatientSource)
+        .filter(PatientSource.concord_patient_id == request.patient_b_id)
+        .all()
+    )
+
+    if not source_a_records or not source_b_records:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Source identity records must be created through ingestion "
+                "for both Concord patients"
+            ),
+        )
+
+    if len(source_a_records) > 1 or len(source_b_records) > 1:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Ambiguous source identity: each Concord patient must have "
+                "exactly one PatientSource record"
+            ),
+        )
+
     match_result = MatchResult(
         match_result_id=uuid4(),
-        source_a_record_id=request.patient_a_id,
-        source_b_record_id=request.patient_b_id,
+        source_a_record_id=source_a_records[0].source_record_id,
+        source_b_record_id=source_b_records[0].source_record_id,
         decision="REVIEW",
         confidence=0.75,
         matched_fields=[

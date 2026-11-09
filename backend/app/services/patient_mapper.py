@@ -1,5 +1,5 @@
-from backend.app.models.patient import ConcordPatient
-from backend.app.schemas.common_patient import CommonPatient
+from app.models.patient import ConcordPatient
+from app.schemas.common_patient import CommonPatient
 
 
 def db_patient_to_common_patient(

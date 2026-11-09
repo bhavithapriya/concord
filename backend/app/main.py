@@ -1,10 +1,10 @@
 from fastapi import FastAPI
 
-from backend.app.api.v1.health import router as health_router
-from backend.app.api.v1.patients import router as patients_router
-from backend.app.api.v1.matching import router as matching_router
-from backend.app.api.v1.reviews import router as reviews_router
-from backend.app.api.v1.fhir import router as fhir_router
+from app.api.v1.health import router as health_router
+from app.api.v1.patients import router as patients_router
+from app.api.v1.matching import router as matching_router
+from app.api.v1.reviews import router as reviews_router
+from app.api.v1.fhir import router as fhir_router
 
 
 app = FastAPI(

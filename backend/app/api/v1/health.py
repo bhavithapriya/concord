@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from backend.app.core.database import test_database_connection
+from app.core.database import test_database_connection
 
 router = APIRouter()
 
