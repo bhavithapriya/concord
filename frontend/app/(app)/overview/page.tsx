@@ -1,44 +1,651 @@
+
 "use client";
+
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/EmptyState";
 import { Status } from "@/components/ui/Status";
-import { HospitalNetwork } from "@/components/healthcare/Case";
+
 import { api } from "@/lib/api";
-import { useStore } from "@/lib/store";
-import type { ServiceState, SystemStatus } from "@/lib/types";
-const TONE: Record<ServiceState, "ok" | "info" | "warn" | "err"> = { Connected: "ok", Processing: "info", "Needs attention": "warn", Degraded: "warn", Failed: "err" };
+import type { DashboardSummary, SystemHealth } from "@/lib/api";
+
+const fhirResourceLabels: Record<string, string> = {
+  Patient: "Patients",
+  Encounter: "Encounters",
+  Condition: "Conditions",
+  Observation: "Observations",
+  Medication: "Medications",
+  Procedure: "Procedures",
+  AllergyIntolerance: "Allergy Intolerances",
+};
+
+const fhirResourceTypes = [
+  "Patient",
+  "Encounter",
+  "Condition",
+  "Observation",
+  "Medication",
+  "Procedure",
+  "AllergyIntolerance",
+];
+
 export default function OverviewPage() {
-  const { cases, audit, loading, error, reload } = useStore();
-  const [sys, setSys] = useState<SystemStatus[] | null>(null), [sysErr, setSysErr] = useState(false);
-  const loadSys = useCallback(() => { setSysErr(false); setSys(null); api.systemStatus().then(setSys).catch(() => setSysErr(true)); }, []);
-  useEffect(loadSys, [loadSys]);
-  const open = cases.filter((c) => !c.auto && ["Open", "Pending", "Escalated"].includes(c.status));
-  const high = open.filter((c) => c.priority === "High" || c.status === "Escalated");
-  const auto = cases.filter((c) => c.auto === "MATCH").length;
-  const decided = audit.filter((a) => a.category === "Match approval").length;
-  const kpis: [string, string, string][] = [["Open review cases", String(open.length), `${high.length} high priority or escalated`], ["Auto-matched", String(auto), "decided without review"], ["Decisions recorded", String(decided), "this session"], ["Cases in view", String(cases.length), "all hospitals"]];
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [systemHealth, setSystemHealth] =
+    useState<SystemHealth | null>(null);
+
+  const [healthLoading, setHealthLoading] = useState(true);
+  const [healthError, setHealthError] = useState<string | null>(null);
+
+  // =====================================================
+  // LOAD DASHBOARD AND SYSTEM HEALTH
+  // =====================================================
+
+  const loadDashboard = useCallback(async () => {
+    setLoading(true);
+    setHealthLoading(true);
+
+    setError(null);
+    setHealthError(null);
+
+    const [dashboardResult, healthResult] =
+      await Promise.allSettled([
+        api.getDashboardSummary(),
+        api.getSystemHealth(),
+      ]);
+
+    // Dashboard statistics
+
+    if (dashboardResult.status === "fulfilled") {
+      setSummary(dashboardResult.value);
+    } else {
+      setError(
+        dashboardResult.reason instanceof Error
+          ? dashboardResult.reason.message
+          : "Unable to load dashboard statistics."
+      );
+    }
+
+    // System health
+
+    if (healthResult.status === "fulfilled") {
+      setSystemHealth(healthResult.value);
+    } else {
+      setHealthError(
+        healthResult.reason instanceof Error
+          ? healthResult.reason.message
+          : "Unable to retrieve system health."
+      );
+    }
+
+    setLoading(false);
+    setHealthLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void loadDashboard();
+  }, [loadDashboard]);
+
+  // =====================================================
+  // DASHBOARD DATA
+  // =====================================================
+
+  const kpis = [
+    {
+      label: "Total patients",
+      value: summary?.patients.total ?? 0,
+      description: "Registered Concord patients",
+    },
+    {
+      label: "Source records",
+      value: summary?.sources.total ?? 0,
+      description: "Across connected hospitals",
+    },
+    {
+      label: "Pending reviews",
+      value: summary?.reviews.pending ?? 0,
+      description: "Awaiting human review",
+    },
+    {
+      label: "Clinical records",
+      value: summary?.clinical_records.total ?? 0,
+      description: "Stored PostgreSQL clinical records",
+    },
+  ];
+
+  const hospitalData = Object.entries(
+    summary?.sources.by_hospital ?? {}
+  );
+
+  const matchingData = Object.entries(
+    summary?.matching.by_decision ?? {}
+  );
+
+  const clinicalData = [
+    ["Encounters", summary?.clinical_records.encounters ?? 0],
+    ["Conditions", summary?.clinical_records.conditions ?? 0],
+    ["Medications", summary?.clinical_records.medications ?? 0],
+    ["Observations", summary?.clinical_records.observations ?? 0],
+    ["Procedures", summary?.clinical_records.procedures ?? 0],
+    ["Allergies", summary?.clinical_records.allergies ?? 0],
+  ] as const;
+
+  // =====================================================
+  // FHIR STATUS
+  // =====================================================
+
+  const fhirData = summary?.fhir;
+
+  const fhirStatusTone =
+    fhirData?.status === "connected"
+      ? "ok"
+      : fhirData?.status === "partial"
+        ? "warn"
+        : "err";
+
+  // =====================================================
+  // SYSTEM HEALTH STATUS
+  // =====================================================
+
+  const systemStatusTone =
+    systemHealth?.overall_status === "healthy"
+      ? "ok"
+      : systemHealth?.overall_status === "degraded"
+        ? "warn"
+        : "err";
+
+  const systemServices = [
+    {
+      name: "FastAPI Backend",
+      value: systemHealth?.services.backend,
+      expected: "healthy",
+    },
+    {
+      name: "PostgreSQL Database",
+      value: systemHealth?.services.database,
+      expected: "connected",
+    },
+    {
+      name: "HAPI FHIR R4",
+      value: systemHealth?.services.hapi_fhir,
+      expected: "connected",
+    },
+  ];
+
+  // =====================================================
+  // RENDER
+  // =====================================================
+
   return (
     <>
-      <PageHeader title="Overview" description="Healthcare interoperability activity across connected hospitals." />
-      {error ? <section className="panel"><ErrorState message={error} onRetry={reload} /></section> : (
-        <>
-          <section className="panel mb-4 border-l-[3px] border-l-warn"><div className="flex justify-between border-b border-line p-3.5"><h2 className="font-semibold">Needs attention</h2><span className="text-xs text-mute">{high.length} items</span></div>
-            {loading && !cases.length ? <Skeleton rows={2} /> : high.length === 0 ? <p className="p-4 text-mute">No identity resolution cases need urgent attention.</p> :
-              <ul className="divide-y divide-line">{high.map((c) => <li key={c.id} className="flex flex-wrap items-center gap-3 px-4 py-3"><Status tone={c.status === "Escalated" ? "err" : "warn"}>{c.status === "Escalated" ? "Escalated" : "High priority"}</Status><div className="min-w-0 flex-1">{c.id}: {c.reason}<div className="text-xs text-mute">Open for {c.age}</div></div><Link className="btn btn-primary" href={`/resolution?c=${c.id}`}>Open case</Link></li>)}</ul>}
-          </section>
-          <dl className="panel mb-4 grid grid-cols-2 lg:grid-cols-4">{kpis.map(([l, v, s]) => <div key={l} className="border-b border-r border-line p-4 last:border-r-0 lg:border-b-0"><dt className="text-xs text-mute">{l}</dt><dd className="text-2xl font-semibold">{v}</dd><div className="text-xs text-mute">{s}</div></div>)}</dl>
-          <div className="mb-4 grid gap-4 lg:grid-cols-[1.6fr_1fr]">
-            <section className="panel"><div className="flex justify-between border-b border-line p-3.5"><h2 className="font-semibold">Data flow</h2><span className="text-xs text-mute">Moving dashes show active transfers</span></div><div className="p-3"><HospitalNetwork reviewCount={open.length} records={1204} resources={24} /></div></section>
-            <section className="panel"><div className="flex justify-between border-b border-line p-3.5"><h2 className="font-semibold">System status</h2><span className="text-xs text-mute">Mock values</span></div>
-              {sysErr ? <ErrorState message="Unable to load system status." onRetry={loadSys} /> : !sys ? <Skeleton rows={5} /> : <ul className="divide-y divide-line">{sys.map((s) => <li key={s.name} className="flex items-center justify-between gap-3 px-4 py-3"><div>{s.name}<div className="text-xs text-mute">{s.detail}</div></div><Status tone={TONE[s.state]}>{s.state}</Status></li>)}</ul>}</section>
+      <PageHeader
+        title="Overview"
+        description="Healthcare interoperability activity across connected hospitals."
+      />
+
+      {/* =================================================
+          DASHBOARD ERROR
+      ================================================= */}
+
+      {error && (
+        <section className="panel mb-4">
+          <ErrorState
+            message={error}
+            onRetry={loadDashboard}
+          />
+        </section>
+      )}
+
+      {/* =================================================
+          DASHBOARD KPI CARDS
+      ================================================= */}
+
+      <dl className="panel mb-4 grid grid-cols-2 lg:grid-cols-4">
+        {kpis.map((kpi) => (
+          <div
+            key={kpi.label}
+            className="border-b border-r border-line p-4 last:border-r-0 lg:border-b-0"
+          >
+            <dt className="text-xs text-mute">
+              {kpi.label}
+            </dt>
+
+            <dd className="text-2xl font-semibold">
+              {loading ? (
+                <span className="text-mute">...</span>
+              ) : (
+                kpi.value.toLocaleString("en-IN")
+              )}
+            </dd>
+
+            <div className="text-xs text-mute">
+              {kpi.description}
+            </div>
           </div>
-          <section className="panel"><div className="flex justify-between border-b border-line p-3.5"><h2 className="font-semibold">Recent activity</h2><Link className="btn" href="/audit">View audit log</Link></div>
-            <div className="overflow-x-auto"><table className="w-full text-[13px]"><thead><tr><th className="th">Time</th><th className="th">User</th><th className="th">Action</th><th className="th">Resource</th></tr></thead><tbody>{audit.slice(0, 6).map((a) => <tr key={a.id}><td className="td">{a.timestamp}</td><td className="td">{a.user}</td><td className="td">{a.action}</td><td className="td">{a.resource}</td></tr>)}</tbody></table></div></section>
-        </>)}
-      <p className="mt-4 text-xs text-mute">All figures and identifiers are synthetic demo data. No patient information is shown.</p>
+        ))}
+      </dl>
+
+      {/* =================================================
+          DASHBOARD LOADING
+      ================================================= */}
+
+      {!summary && loading && (
+        <section className="panel mb-4 p-4">
+          <Skeleton rows={5} />
+        </section>
+      )}
+
+      {summary && (
+        <>
+          {/* =================================================
+              HOSPITAL NETWORK AND MATCHING STATISTICS
+          ================================================= */}
+
+          <div className="mb-4 grid gap-4 lg:grid-cols-2">
+
+            {/* Hospital distribution */}
+
+            <section className="panel">
+              <div className="flex items-center justify-between border-b border-line p-3.5">
+                <h2 className="font-semibold">
+                  Connected hospital records
+                </h2>
+
+                <Status tone="ok">
+                  Live data
+                </Status>
+              </div>
+
+              <div className="space-y-4 p-4">
+                {hospitalData.length === 0 ? (
+                  <p className="text-sm text-mute">
+                    No hospital source records available.
+                  </p>
+                ) : (
+                  hospitalData.map(([hospital, count]) => {
+                    const percentage =
+                      summary.sources.total > 0
+                        ? (count / summary.sources.total) * 100
+                        : 0;
+
+                    return (
+                      <div key={hospital}>
+                        <div className="mb-2 flex justify-between text-sm">
+                          <span>{hospital}</span>
+
+                          <span className="font-semibold">
+                            {count.toLocaleString("en-IN")}
+                          </span>
+                        </div>
+
+                        <div className="h-2 overflow-hidden rounded-full bg-line">
+                          <div
+                            className="h-full rounded-full bg-accent"
+                            style={{
+                              width: `${percentage}%`,
+                            }}
+                          />
+                        </div>
+
+                        <p className="mt-1 text-xs text-mute">
+                          {percentage.toFixed(1)}% of source records
+                        </p>
+                      </div>
+                    );
+                  })
+                )}
+
+                <div className="border-t border-line pt-3 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-mute">
+                      Total source records
+                    </span>
+
+                    <strong>
+                      {summary.sources.total.toLocaleString("en-IN")}
+                    </strong>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Matching statistics */}
+
+            <section className="panel">
+              <div className="border-b border-line p-3.5">
+                <h2 className="font-semibold">
+                  Matching statistics
+                </h2>
+
+                <p className="mt-1 text-xs text-mute">
+                  Current stored decisions, including any human-reviewed
+                  decisions.
+                </p>
+              </div>
+
+              <div className="p-4">
+                <div className="mb-4">
+                  <p className="text-xs text-mute">
+                    Total matching results
+                  </p>
+
+                  <p className="text-3xl font-semibold">
+                    {summary.matching.total.toLocaleString("en-IN")}
+                  </p>
+                </div>
+
+                {matchingData.length === 0 ? (
+                  <p className="text-sm text-mute">
+                    No matching results recorded yet.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {matchingData.map(([decision, count]) => (
+                      <div
+                        key={decision}
+                        className="flex items-center justify-between border-b border-line pb-2"
+                      >
+                        <span className="text-sm">
+                          {decision.replaceAll("_", " ")}
+                        </span>
+
+                        <span className="font-semibold">
+                          {count}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
+          </div>
+
+          {/* =================================================
+              HUMAN REVIEW STATISTICS
+          ================================================= */}
+
+          <section className="panel mb-4">
+            <div className="border-b border-line p-3.5">
+              <h2 className="font-semibold">
+                Human review statistics
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-2 lg:grid-cols-4">
+              {[
+                ["Pending reviews", summary.reviews.pending],
+                ["Completed reviews", summary.reviews.completed],
+                ["Human-confirmed matches", summary.reviews.human_match],
+                [
+                  "Human-confirmed non-matches",
+                  summary.reviews.human_no_match,
+                ],
+              ].map(([label, value]) => (
+                <div
+                  key={label}
+                  className="border-b border-r border-line p-4"
+                >
+                  <p className="text-xs text-mute">
+                    {label}
+                  </p>
+
+                  <p className="mt-1 text-2xl font-semibold">
+                    {Number(value).toLocaleString("en-IN")}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* =================================================
+              POSTGRESQL CLINICAL RECORDS
+          ================================================= */}
+
+          <section className="panel mb-4">
+            <div className="flex items-center justify-between border-b border-line p-3.5">
+              <h2 className="font-semibold">
+                Clinical data distribution
+              </h2>
+
+              <span className="text-xs text-mute">
+                {summary.clinical_records.total.toLocaleString("en-IN")} total
+                records
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+              {clinicalData.map(([label, count]) => (
+                <div
+                  key={label}
+                  className="border-b border-r border-line p-4"
+                >
+                  <p className="text-xs text-mute">
+                    {label}
+                  </p>
+
+                  <p className="mt-1 text-xl font-semibold">
+                    {count.toLocaleString("en-IN")}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <p className="px-4 py-3 text-xs text-mute">
+              Source: Concord PostgreSQL database.
+            </p>
+          </section>
+
+          {/* =================================================
+              HAPI FHIR R4 RESOURCES
+          ================================================= */}
+
+          <section className="panel mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-3.5">
+              <div>
+                <h2 className="font-semibold">
+                  HAPI FHIR R4 Resources
+                </h2>
+
+                <p className="mt-1 text-xs text-mute">
+                  Live resource counts retrieved from the HAPI FHIR server.
+                </p>
+              </div>
+
+              <Status tone={fhirStatusTone}>
+                {fhirData?.status ?? "Unavailable"}
+              </Status>
+            </div>
+
+            <div className="border-b border-line p-4">
+              <p className="text-xs text-mute">
+                Total FHIR resources
+              </p>
+
+              <p className="mt-1 text-3xl font-semibold">
+                {fhirData?.total_resources.toLocaleString("en-IN") ?? "—"}
+              </p>
+
+              <p className="mt-1 text-xs text-mute">
+                Server: {fhirData?.server ?? "HAPI FHIR R4"}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
+              {fhirResourceTypes.map((resourceType) => {
+                const count =
+                  fhirData?.resource_counts[resourceType] ?? null;
+
+                return (
+                  <div
+                    key={resourceType}
+                    className="border-b border-r border-line p-4"
+                  >
+                    <p className="text-xs text-mute">
+                      {fhirResourceLabels[resourceType]}
+                    </p>
+
+                    <p className="mt-1 text-xl font-semibold">
+                      {count === null
+                        ? "Unavailable"
+                        : count.toLocaleString("en-IN")}
+                    </p>
+
+                    <p className="mt-1 text-xs text-mute">
+                      {resourceType}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+
+            {fhirData &&
+              Object.keys(fhirData.errors).length > 0 && (
+                <div className="border-t border-line p-4">
+                  <p className="text-sm font-medium">
+                    Some FHIR resource counts could not be retrieved.
+                  </p>
+
+                  <p className="mt-1 text-xs text-mute">
+                    The server is partially available. Check the backend
+                    logs for individual resource errors.
+                  </p>
+                </div>
+              )}
+
+            <div className="border-t border-line px-4 py-3">
+              <p className="text-xs text-mute">
+                Source: HAPI FHIR R4 server. These counts are independent
+                of the PostgreSQL clinical-record statistics above.
+              </p>
+            </div>
+          </section>
+
+          {/* =================================================
+              FEEDBACK STATISTICS
+          ================================================= */}
+
+          <section className="panel mb-4">
+            <div className="p-4">
+              <p className="text-xs text-mute">
+                Feedback records submitted
+              </p>
+
+              <p className="mt-1 text-2xl font-semibold">
+                {summary.feedback.total.toLocaleString("en-IN")}
+              </p>
+            </div>
+          </section>
+        </>
+      )}
+
+      {/* =================================================
+          SYSTEM HEALTH MONITORING
+      ================================================= */}
+
+      <section className="panel mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line p-4">
+          <div>
+            <h2 className="font-semibold">
+              System Health
+            </h2>
+
+            <p className="mt-1 text-xs text-mute">
+              Live connectivity status of Concord infrastructure.
+            </p>
+          </div>
+
+          {healthLoading ? (
+            <Status tone="info">
+              Checking...
+            </Status>
+          ) : systemHealth ? (
+            <Status tone={systemStatusTone}>
+              {systemHealth.overall_status.toUpperCase()}
+            </Status>
+          ) : (
+            <Status tone="err">
+              Unavailable
+            </Status>
+          )}
+        </div>
+
+        {healthError ? (
+          <div className="p-4">
+            <p className="text-sm text-mute">
+              Unable to retrieve system health: {healthError}
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-3">
+            {systemServices.map((service) => {
+              const connected =
+                service.value === service.expected;
+
+              return (
+                <div
+                  key={service.name}
+                  className="border-b border-r border-line p-4"
+                >
+                  <p className="text-sm font-medium">
+                    {service.name}
+                  </p>
+
+                  <div className="mt-2">
+                    {healthLoading ? (
+                      <Status tone="info">
+                        Checking...
+                      </Status>
+                    ) : systemHealth ? (
+                      <Status tone={connected ? "ok" : "err"}>
+                        {service.value?.toUpperCase() ?? "UNAVAILABLE"}
+                      </Status>
+                    ) : (
+                      <Status tone="err">
+                        Unavailable
+                      </Status>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {systemHealth && (
+          <div className="border-t border-line px-4 py-3">
+            <p className="text-xs text-mute">
+              Last checked:{" "}
+              {new Date(systemHealth.last_checked).toLocaleString("en-IN")}
+            </p>
+          </div>
+        )}
+      </section>
+
+      {/* =================================================
+          DASHBOARD FOOTER AND REFRESH
+      ================================================= */}
+
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-mute">
+          Aggregated statistics only. No patient-identifiable information
+          is displayed.
+        </p>
+
+        <button
+          onClick={loadDashboard}
+          disabled={loading || healthLoading}
+          className="btn"
+        >
+          {loading || healthLoading
+            ? "Refreshing..."
+            : "Refresh dashboard"}
+        </button>
+      </div>
     </>
   );
 }

@@ -24,6 +24,25 @@ export interface PatientResponse {
   postal_code: string | null;
   marital_status: string | null;
 }
+export interface FhirResource extends Record<string, unknown> {
+  resourceType: string;
+}
+export interface FhirExchangeResource {
+  resourceType: string;
+  concord_resource_id: string | null;
+  hapi_resource_id: string | null;
+  response: FhirResource;
+}
+export interface FhirConversionResponse {
+  concord_patient_id: string;
+  hapi_patient_id: string;
+  resource_count: number;
+  resources: FhirResource[];
+  hapi: {
+    resource_count: number;
+    resources: FhirExchangeResource[];
+  };
+}
 export interface MatchingRequest { patient_a_id: SourceRecordId; patient_b_id: SourceRecordId }
 export interface MatchingResponse {
   match_result_id: MatchResultId;

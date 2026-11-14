@@ -1,16 +1,27 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
-from backend.app.api.v1.health import router as health_router
-from backend.app.api.v1.patients import router as patients_router
-from backend.app.api.v1.matching import router as matching_router
-from backend.app.api.v1.reviews import router as reviews_router
-from backend.app.api.v1.fhir import router as fhir_router
+from app.api.v1.health import router as health_router
+from app.api.v1.patients import router as patients_router
+from app.api.v1.matching import router as matching_router
+from app.api.v1.reviews import router as reviews_router
+from app.api.v1.fhir import router as fhir_router
+from app.api.v1.ingestion import router as ingestion_router
+from app.api.v1.dashboard import router as dashboard_router
 
 
 app = FastAPI(
     title="Concord API",
     description="An AI-Driven Healthcare Data Integration and Interoperability System",
     version="0.1.0",
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 
@@ -38,4 +49,14 @@ app.include_router(
     fhir_router,
     prefix="/api/v1",
     tags=["FHIR"],
+)
+
+app.include_router(
+    ingestion_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    dashboard_router,
+    prefix="/api/v1",
 )

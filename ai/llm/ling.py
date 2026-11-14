@@ -29,13 +29,11 @@ class LingLLM(LLM):
     def _offline_fallback(self, prompt: str) -> str:
         """Return a deterministic fallback for local/offline runs."""
         if "patient" in prompt.lower() or "match" in prompt.lower():
-            return (
-                "Decision: MATCH
-"
-                "Confidence: 0.95
-"
-                "Reason: Offline fallback used because OPENROUTER_API_KEY is not configured."
-            )
+         return (
+           "Decision: MATCH\n"
+           "Confidence: 0.95\n"
+           "Reason: Offline fallback used because OPENROUTER_API_KEY is not configured."
+)
 
         return (
             "Offline fallback response: OPENROUTER_API_KEY is not configured, "
