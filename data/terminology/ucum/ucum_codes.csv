@@ -7,3 +7,44 @@ mcg,micrograms
 mg,milligrams
 mg/dL,milligrams per deciliter
 mmol/L,millimoles per liter
+10*6/uL,million cells per microliter
+mcg/dL,micrograms per deciliter
+g,grams
+kg,kilograms
+mL,milliliters
+L,liters
+uL,microliters
+mol/L,moles per liter
+umol/L,micromoles per liter
+mEq/L,milliequivalents per liter
+IU/L,international units per liter
+U/L,units per liter
+mU/L,milliunits per liter
+ng/mL,nanograms per milliliter
+pg/mL,picograms per milliliter
+ng/dL,nanograms per deciliter
+ug/L,micrograms per liter
+pmol/L,picomoles per liter
+nmol/L,nanomoles per liter
+g/L,grams per liter
+mg/L,milligrams per liter
+ug/mL,micrograms per milliliter
+mL/min,milliliters per minute
+mL/min/{1.73_m2},milliliters per minute per 1.73 square meters
+mmol/mol,millimoles per mole
+mmHg,millimeters of mercury
+kPa,kilopascals
+bpm,beats per minute
+s,seconds
+min,minutes
+h,hours
+d,days
+fL,femtoliters
+pg,picograms
+mL/min/1.73m2,Milliliters per minute per 1.73 square meters
+10*9/L,billion cells per liter
+10*12/L,trillion cells per liter
+mm/h,millimeters per hour
+1,dimensionless ratio
+{ratio},ratio
+{index},index
