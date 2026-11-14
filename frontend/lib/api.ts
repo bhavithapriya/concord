@@ -3,6 +3,7 @@ import type {
   FeedbackListResponse,
   FeedbackRequest,
   FeedbackResponse,
+  FhirConversionResponse,
   MatchingRequest,
   MatchingResponse,
   MatchResultId,
@@ -17,79 +18,506 @@ import type {
   SystemStatus,
   Thresholds,
 } from "./types";
+
 import { CASES, PATIENTS, SESSIONS, SYSTEM } from "./mock";
 
+// =====================================================
+// INGESTION TYPES
+// =====================================================
+
+export interface IngestionIssue {
+  record_number: number;
+  source_patient_id?: string | null;
+  field: string;
+  message: string;
+}
+
+export interface IngestedSourceRecord {
+  record_number: number;
+  concord_patient_id: string;
+  source_record_id: string;
+  source_patient_id: string;
+}
+
+export interface IngestionResponse {
+  dataset_name: string;
+  source_system: string;
+  total_records_received: number;
+  source_rows_received: number;
+  processed_records: number;
+  rejected_records: number;
+  validation_warnings: IngestionIssue[];
+  errors: IngestionIssue[];
+  records: IngestedSourceRecord[];
+  clinical_records_saved: Record<string, number>;
+   skipped_records: number;
+}
+
+// =====================================================
+// FHIR DASHBOARD INTERFACE
+// =====================================================
+
+export interface FhirDashboardSummary {
+  server: string;
+
+  status: "connected" | "partial" | "unavailable";
+
+  total_resources: number;
+
+  resource_counts: Record<string, number | null>;
+
+  errors: Record<string, string>;
+}
+
+// =====================================================
+// SYSTEM HEALTH INTERFACE
+// =====================================================
+
+export interface SystemHealth {
+  overall_status: "healthy" | "degraded" | "unavailable";
+
+  services: {
+    backend: "healthy" | "unavailable";
+    database: "connected" | "unavailable";
+    hapi_fhir: "connected" | "unavailable";
+  };
+
+  last_checked: string;
+}
+
+// =====================================================
+// DASHBOARD TYPES
+// =====================================================
+
+export interface DashboardSummary {
+  patients: {
+    total: number;
+  };
+
+  sources: {
+    total: number;
+    by_hospital: Record<string, number>;
+  };
+
+  matching: {
+    total: number;
+    by_decision: Record<string, number>;
+  };
+
+  reviews: {
+    pending: number;
+    completed: number;
+    human_match: number;
+    human_no_match: number;
+  };
+
+  feedback: {
+    total: number;
+  };
+
+  clinical_records: {
+    encounters: number;
+    conditions: number;
+    medications: number;
+    observations: number;
+    procedures: number;
+    allergies: number;
+    total: number;
+  };
+
+  // HAPI FHIR statistics
+  fhir: FhirDashboardSummary;
+}
+
+// =====================================================
+// API ERROR
+// =====================================================
+
 export class ApiError extends Error {
-  constructor(public status: number, public path: string, message?: string) {
+  constructor(
+    public status: number,
+    public path: string,
+    message?: string,
+    public details?: unknown
+  ) {
     super(message ?? `API ${status} on ${path}`);
     this.name = "ApiError";
   }
 }
+
+// =====================================================
+// API INTERFACE
+// =====================================================
+
 /** Everything the UI needs from the backend. The browser talks ONLY to FastAPI. */
+
 export interface Api {
   listCases(): Promise<ResolutionCase[]>;
+
   listPatients(): Promise<Patient[]>;
+
+  getPatient(id: string): Promise<PatientResponse>;
+
   listSessions(): Promise<SessionInfo[]>;
+
   systemStatus(): Promise<SystemStatus[]>;
-  decide(id: string, status: CaseStatus, note: string): Promise<void>;
-  correctField(id: string, field: string, side: "a" | "b", value: string, note: string): Promise<void>;
-  saveThresholds(t: Thresholds, note: string): Promise<void>;
+
+  // Dashboard
+  getDashboardSummary(): Promise<DashboardSummary>;
+  getSystemHealth(): Promise<SystemHealth>;
+
+  decide(
+    id: string,
+    status: CaseStatus,
+    note: string
+  ): Promise<void>;
+
+  correctField(
+    id: string,
+    field: string,
+    side: "a" | "b",
+    value: string,
+    note: string
+  ): Promise<void>;
+
+  saveThresholds(
+    t: Thresholds,
+    note: string
+  ): Promise<void>;
+
   revokeSession(id: string): Promise<void>;
-  runMatching(request: MatchingRequest): Promise<MatchingResponse>;
-  getPendingReviews(limit?: number, offset?: number): Promise<PendingReviewQueue>;
-  submitHumanDecision(matchResultId: MatchResultId, request: ReviewRequest): Promise<ReviewResponse>;
-  submitFeedback(reviewId: ReviewId, request: FeedbackRequest): Promise<FeedbackResponse>;
-  getFeedback(reviewId: ReviewId): Promise<FeedbackListResponse>;
+
+  ingestDataset(
+    file: File,
+    sourceSystem: string
+  ): Promise<IngestionResponse>;
+
+  runMatching(
+    request: MatchingRequest
+  ): Promise<MatchingResponse>;
+
+  convertPatientToFhir(
+    patientId: string
+  ): Promise<FhirConversionResponse>;
+
+  getPendingReviews(
+    limit?: number,
+    offset?: number
+  ): Promise<PendingReviewQueue>;
+
+  submitHumanDecision(
+    matchResultId: MatchResultId,
+    request: ReviewRequest
+  ): Promise<ReviewResponse>;
+
+  submitFeedback(
+    reviewId: ReviewId,
+    request: FeedbackRequest
+  ): Promise<FeedbackResponse>;
+
+  getFeedback(
+    reviewId: ReviewId
+  ): Promise<FeedbackListResponse>;
 }
-const configuredBase = process.env.NEXT_PUBLIC_API_BASE_URL?.trim().replace(/\/+$/, "");
+
+// =====================================================
+// API BASE CONFIGURATION
+// =====================================================
+
+const configuredBase = process.env.NEXT_PUBLIC_API_BASE_URL
+  ?.trim()
+  .replace(/\/+$/, "");
+
 const BASE = configuredBase
-  ? configuredBase.endsWith("/api/v1") ? configuredBase : configuredBase.endsWith("/api") ? `${configuredBase}/v1` : `${configuredBase}/api/v1`
+  ? configuredBase.endsWith("/api/v1")
+    ? configuredBase
+    : configuredBase.endsWith("/api")
+      ? `${configuredBase}/v1`
+      : `${configuredBase}/api/v1`
   : undefined;
+
 export const isMock = !BASE;
 
-async function req<T>(path: string, init?: RequestInit): Promise<T> {
-  if (!BASE) throw new ApiError(0, path, "Configure NEXT_PUBLIC_API_BASE_URL to use the Concord API.");
-  const res = await fetch(`${BASE}${path}`, { credentials: "include", cache: "no-store", headers: { "Content-Type": "application/json" }, ...init });
-  if (!res.ok) {
-    const body = await res.json().catch(() => undefined) as { detail?: unknown } | undefined;
-    throw new ApiError(res.status, path, typeof body?.detail === "string" ? body.detail : `API ${res.status} on ${path}`);
+// =====================================================
+// COMMON HTTP REQUEST FUNCTION
+// =====================================================
+
+async function req<T>(
+  path: string,
+  init?: RequestInit
+): Promise<T> {
+  if (!BASE) {
+    throw new ApiError(
+      0,
+      path,
+      "Configure NEXT_PUBLIC_API_BASE_URL to use the Concord API."
+    );
   }
-  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+
+  const headers = new Headers(init?.headers);
+
+  const multipart =
+    typeof FormData !== "undefined" &&
+    init?.body instanceof FormData;
+
+  if (multipart) {
+    headers.delete("Content-Type");
+  } else {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const res = await fetch(`${BASE}${path}`, {
+    credentials: "include",
+    cache: "no-store",
+    ...init,
+    headers,
+  });
+
+  if (!res.ok) {
+    const body = await res
+      .json()
+      .catch(() => undefined) as
+      | { detail?: unknown }
+      | undefined;
+
+    const detail = body?.detail;
+
+    const detailMessage =
+      typeof detail === "string"
+        ? detail
+        : detail &&
+            typeof detail === "object" &&
+            "message" in detail &&
+            typeof detail.message === "string"
+          ? detail.message
+          : undefined;
+
+    throw new ApiError(
+      res.status,
+      path,
+      detailMessage ?? `API ${res.status} on ${path}`,
+      detail
+    );
+  }
+
+  return res.status === 204
+    ? (undefined as T)
+    : ((await res.json()) as T);
 }
 
-function mapPatient(patient: PatientResponse): Patient {
+// =====================================================
+// PATIENT MAPPING
+// =====================================================
+
+function mapPatient(
+  patient: PatientResponse
+): Patient {
   return {
     concordId: patient.concord_patient_id,
-    name: [patient.first_name, patient.middle_name, patient.last_name].filter(Boolean).join(" "),
+    name: [
+      patient.first_name,
+      patient.middle_name,
+      patient.last_name,
+    ]
+      .filter(Boolean)
+      .join(" "),
     dob: patient.date_of_birth,
     gender: patient.gender,
   };
 }
 
-const unavailable = (path: string) => Promise.reject(new ApiError(0, path, "This operation has no confirmed backend endpoint."));
+// =====================================================
+// UNAVAILABLE API HANDLER
+// =====================================================
+
+const unavailable = (path: string) =>
+  Promise.reject(
+    new ApiError(
+      0,
+      path,
+      "This operation has no confirmed backend endpoint."
+    )
+  );
+
+// =====================================================
+// LIVE HTTP API
+// =====================================================
+
 const http: Api = {
   listCases: () => unavailable("/cases"),
-  listPatients: () => req<PatientResponse[]>("/patients/").then((patients) => patients.map(mapPatient)),
+
+  listPatients: () =>
+    req<PatientResponse[]>("/patients/").then(
+      (patients) => patients.map(mapPatient)
+    ),
+
+  getPatient: (id) =>
+    req<PatientResponse>(
+      `/patients/${encodeURIComponent(id)}`
+    ),
+
   listSessions: () => unavailable("/sessions"),
+
   systemStatus: () => unavailable("/system/status"),
+
+  // Dashboard summary from PostgreSQL and HAPI FHIR
+  getDashboardSummary: () =>
+    req<DashboardSummary>("/dashboard/summary"),
+
+  getSystemHealth: () =>
+    req<SystemHealth>("/health/system"),
+
   decide: () => unavailable("/cases/{id}/decision"),
-  correctField: () => unavailable("/cases/{id}/corrections"),
-  saveThresholds: () => unavailable("/settings/thresholds"),
-  revokeSession: () => unavailable("/sessions/{id}"),
-  runMatching: (request) => req("/matching/run", { method: "POST", body: JSON.stringify(request) }),
-  getPendingReviews: (limit = 50, offset = 0) => req(`/reviews/pending?limit=${limit}&offset=${offset}`),
-  submitHumanDecision: (matchResultId, request) => req(`/reviews/${encodeURIComponent(matchResultId)}/decision`, { method: "POST", body: JSON.stringify(request) }),
-  submitFeedback: (reviewId, request) => req(`/reviews/${encodeURIComponent(reviewId)}/feedback`, { method: "POST", body: JSON.stringify(request) }),
-  getFeedback: (reviewId) => req(`/reviews/${encodeURIComponent(reviewId)}/feedback`),
+
+  correctField: () =>
+    unavailable("/cases/{id}/corrections"),
+
+  saveThresholds: () =>
+    unavailable("/settings/thresholds"),
+
+  revokeSession: () =>
+    unavailable("/sessions/{id}"),
+
+  // Dataset ingestion
+  ingestDataset: (file, sourceSystem) => {
+    const form = new FormData();
+
+    form.append("file", file);
+    form.append("source_system", sourceSystem);
+
+    return req<IngestionResponse>(
+      "/ingestion/",
+      {
+        method: "POST",
+        body: form,
+      }
+    );
+  },
+
+  // Matching
+  runMatching: (request) =>
+    req("/matching/run", {
+      method: "POST",
+      body: JSON.stringify(request),
+    }),
+
+  // FHIR conversion
+  convertPatientToFhir: (patientId) =>
+    req<FhirConversionResponse>(
+      `/fhir/convert/${encodeURIComponent(patientId)}`,
+      {
+        method: "POST",
+      }
+    ),
+
+  // Pending reviews
+  getPendingReviews: (
+    limit = 50,
+    offset = 0
+  ) =>
+    req(
+      `/reviews/pending?limit=${limit}&offset=${offset}`
+    ),
+
+  // Human decision
+  submitHumanDecision: (
+    matchResultId,
+    request
+  ) =>
+    req(
+      `/reviews/${encodeURIComponent(matchResultId)}/decision`,
+      {
+        method: "POST",
+        body: JSON.stringify(request),
+      }
+    ),
+
+  // Feedback submission
+  submitFeedback: (
+    reviewId,
+    request
+  ) =>
+    req(
+      `/reviews/${encodeURIComponent(reviewId)}/feedback`,
+      {
+        method: "POST",
+        body: JSON.stringify(request),
+      }
+    ),
+
+  // Feedback retrieval
+  getFeedback: (reviewId) =>
+    req(
+      `/reviews/${encodeURIComponent(reviewId)}/feedback`
+    ),
 };
-const delay = <T,>(v: T, ms = 350) => new Promise<T>((r) => setTimeout(() => r(structuredClone(v)), ms));
+
+// =====================================================
+// MOCK API
+// =====================================================
+
+const delay = <T,>(
+  value: T,
+  ms = 350
+) =>
+  new Promise<T>((resolve) =>
+    setTimeout(
+      () => resolve(structuredClone(value)),
+      ms
+    )
+  );
+
 const mock: Api = {
-  listCases: () => delay(CASES), listPatients: () => delay(PATIENTS), listSessions: () => delay(SESSIONS, 150), systemStatus: () => delay(SYSTEM, 250),
-  decide: () => delay(undefined, 80), correctField: () => delay(undefined, 80), saveThresholds: () => delay(undefined, 80), revokeSession: () => delay(undefined, 80),
-  runMatching: () => unavailable("/matching/run"),
-  getPendingReviews: () => unavailable("/reviews/pending"),
-  submitHumanDecision: () => unavailable("/reviews/{match_result_id}/decision"),
-  submitFeedback: () => unavailable("/reviews/{review_id}/feedback"),
-  getFeedback: () => unavailable("/reviews/{review_id}/feedback"),
+  listCases: () => delay(CASES),
+
+  listPatients: () => delay(PATIENTS),
+
+  listSessions: () => delay(SESSIONS, 150),
+
+  systemStatus: () => delay(SYSTEM, 250),
+
+  // No fabricated dashboard statistics
+  getDashboardSummary: () =>
+    unavailable("/dashboard/summary"),
+
+  getSystemHealth: () =>
+    unavailable("/health/system"),
+
+  getPatient: () =>
+    unavailable("/patients/{patient_id}"),
+
+  decide: () => delay(undefined, 80),
+
+  correctField: () => delay(undefined, 80),
+
+  saveThresholds: () => delay(undefined, 80),
+
+  revokeSession: () => delay(undefined, 80),
+
+  ingestDataset: () =>
+    unavailable("/ingestion/"),
+
+  runMatching: () =>
+    unavailable("/matching/run"),
+
+  convertPatientToFhir: () =>
+    unavailable("/fhir/convert/{patient_id}"),
+
+  getPendingReviews: () =>
+    unavailable("/reviews/pending"),
+
+  submitHumanDecision: () =>
+    unavailable("/reviews/{match_result_id}/decision"),
+
+  submitFeedback: () =>
+    unavailable("/reviews/{review_id}/feedback"),
+
+  getFeedback: () =>
+    unavailable("/reviews/{review_id}/feedback"),
 };
+
+// =====================================================
+// EXPORT API
+// =====================================================
+
 export const api: Api = isMock ? mock : http;

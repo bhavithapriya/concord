@@ -1,12 +1,17 @@
+import logging
+import math
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
+from pydantic import ValidationError
 
 from app.schemas.common_patient import CommonPatient
 
 
 DATA_DIR = Path(__file__).resolve().parents[3] / "data"
+logger = logging.getLogger(__name__)
 
 
 def load_hospital_a() -> pd.DataFrame:
@@ -44,6 +49,8 @@ def clean_string(value: Any) -> str | None:
     Pandas NaN/None values become None.
     Numeric values are converted to strings.
     """
+    if value is None or not pd.api.types.is_scalar(value):
+        return None
     if pd.isna(value):
         return None
 
@@ -55,35 +62,49 @@ def clean_string(value: Any) -> str | None:
 
 def clean_date(value: Any):
     """
-    Convert Hospital A dates from DD/MM/YYYY
-    into Python date objects.
+    Convert source dates in the supported DD/MM/YYYY or YYYY-MM-DD formats.
     """
-    if pd.isna(value):
+    if value is None or (
+        pd.api.types.is_scalar(value) and pd.isna(value)
+    ):
+        return None
+    if not pd.api.types.is_scalar(value):
         return None
 
-    parsed_date = pd.to_datetime(
-        value,
-        format="%d/%m/%Y",
-        errors="coerce",
-    )
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
 
-    if pd.isna(parsed_date):
-        return None
+    text = str(value).strip()
+    for date_format in (
+    "%d/%m/%Y",
+    "%Y-%m-%d",
+    "%d-%b-%Y",
+    "%d-%B-%Y"):
 
-    return parsed_date.date()
+        try:
+            return datetime.strptime(text, date_format).date()
+        except ValueError:
+            continue
+
+    return None
 
 
 def clean_float(value: Any) -> float | None:
     """
     Convert numeric source values into float.
     """
-    if pd.isna(value):
+    if value is None or (
+        pd.api.types.is_scalar(value) and pd.isna(value)
+    ):
         return None
 
     try:
-        return float(value)
+        converted = float(value)
     except (TypeError, ValueError):
         return None
+    return converted if math.isfinite(converted) else None
 
 
 def normalize_hospital_a(df: pd.DataFrame) -> list[dict[str, Any]]:
@@ -209,17 +230,16 @@ def validate_hospital_a_records(
 
     validated_records = []
 
-    for record in records:
+    for index, record in enumerate(records, start=1):
         try:
             validated_record = CommonPatient.model_validate(record)
             validated_records.append(validated_record)
 
-        except Exception as exc:
-            source_patient_id = record.get("source_patient_id")
-
-            print(
-                f"Validation failed for patient "
-                f"{source_patient_id}: {exc}"
+        except ValidationError as exc:
+            logger.warning(
+                "Hospital A record %s rejected during validation (%s)",
+                index,
+                type(exc).__name__,
             )
 
     return validated_records
@@ -355,8 +375,14 @@ def normalize_hospital_b(
                     "weight": clean_float(
                         item.get("weightKg")
                     ),
+                    "weight_unit": (
+                        "kg" if clean_float(item.get("weightKg")) is not None else None
+                    ),
                     "height": clean_float(
                         item.get("heightCm")
+                    ),
+                    "height_unit": (
+                        "cm" if clean_float(item.get("heightCm")) is not None else None
                     ),
                     "vital_date": clean_date(
                         item.get("date")
@@ -474,17 +500,16 @@ def validate_hospital_b_records(
 
     validated_records = []
 
-    for record in records:
+    for index, record in enumerate(records, start=1):
         try:
             validated_record = CommonPatient.model_validate(record)
             validated_records.append(validated_record)
 
-        except Exception as exc:
-            source_patient_id = record.get("source_patient_id")
-
-            print(
-                f"Validation failed for patient "
-                f"{source_patient_id}: {exc}"
+        except ValidationError as exc:
+            logger.warning(
+                "Hospital B record %s rejected during validation (%s)",
+                index,
+                type(exc).__name__,
             )
 
     return validated_records

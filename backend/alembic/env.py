@@ -9,7 +9,7 @@ import os
 from dotenv import load_dotenv
 
 from backend.app.core.base import Base
-from backend.app.models import ConcordPatient, PatientSource
+from app.models import ConcordPatient, PatientSource
 
 load_dotenv()
 
@@ -88,3 +88,4 @@ if context.is_offline_mode():
     run_migrations_offline()
 else:
     run_migrations_online()
+

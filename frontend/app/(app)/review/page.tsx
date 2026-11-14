@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -9,7 +9,7 @@ import { Status } from "@/components/ui/Status";
 import { TierChip } from "@/components/healthcare/Case";
 import { api, ApiError, isMock } from "@/lib/api";
 import { useMask, useStore } from "@/lib/store";
-import type { FeedbackResponse, MatchResultId, PendingReview, ReviewId, ReviewResponse } from "@/lib/types";
+import type { FeedbackResponse, MatchResultId, PatientResponse, PendingReview, ReviewId, ReviewResponse } from "@/lib/types";
 
 const TABS = [["review", "Needs review"], ["match", "Auto-matched"], ["nomatch", "Auto-rejected"], ["all", "All"]] as const;
 const STAT = ["All", "Open", "Pending", "Escalated", "Confirmed", "Rejected", "Unlinked"];
@@ -113,14 +113,57 @@ function FeedbackPanel({ reviewId }: { reviewId: ReviewId }) {
   );
 }
 
+function PatientReviewComparison({ item }: { item: PendingReview }) {
+  const mask = useMask();
+  const [patients, setPatients] = useState<[PatientResponse, PatientResponse] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    setLoading(true); setError(null);
+    try {
+      const [patientA, patientB] = await Promise.all([
+        api.getPatient(item.concord_patient_id_a),
+        api.getPatient(item.concord_patient_id_b),
+      ]);
+      setPatients([patientA, patientB]);
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [item.concord_patient_id_a, item.concord_patient_id_b]);
+  useEffect(() => { void load(); }, [load]);
+  const displayName = (patient: PatientResponse) => mask.name([patient.first_name, patient.middle_name, patient.last_name].filter(Boolean).join(" "));
+  const fields = (patient: PatientResponse) => [
+    ["Name", displayName(patient)],
+    ["Date of birth", mask.dob(patient.date_of_birth)],
+    ["Gender", patient.gender],
+    ["Phone", patient.phone ? mask.field("Phone", patient.phone) : "Not provided"],
+    ["Address", patient.address ? mask.field("Address", patient.address) : "Not provided"],
+  ] as const;
+  if (loading) return <p role="status" className="p-3 text-sm text-mute">Loading masked patient details…</p>;
+  if (error) return <div className="p-3"><p role="alert" className="text-sm text-err">{error}</p><button className="btn mt-2" onClick={() => void load()}>Retry</button></div>;
+  if (!patients) return null;
+  return <div className="grid gap-3 p-3 md:grid-cols-2">
+    {patients.map((patient, index) => <section key={patient.concord_patient_id} className="rounded border border-line p-3">
+      <h3 className="mb-2 text-sm font-semibold">Patient {index === 0 ? "A" : "B"}</h3>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+        {fields(patient).map(([label, value]) => <Fragment key={label}><dt className="text-mute">{label}</dt><dd className="break-words">{value || "Not provided"}</dd></Fragment>)}
+      </dl>
+    </section>)}
+  </div>;
+}
+
 function LiveReviewPage() {
   const { user } = useStore();
+  const mask = useMask();
   const [items, setItems] = useState<PendingReview[]>([]);
   const [completed, setCompleted] = useState<ReviewResponse[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<MatchResultId | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<MatchResultId | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -164,8 +207,8 @@ function LiveReviewPage() {
       <section className="panel">
         {loading && !items.length ? <Skeleton rows={5} /> : !loading && !error && !items.length ? <EmptyState title="No pending reviews." hint="New AI REVIEW decisions will appear here." /> : items.length > 0 && (
           <div className="max-h-[70vh] overflow-auto"><table className="w-full text-[13px]">
-            <thead><tr>{["Match result", "Concord patient A", "Concord patient B", "AI decision", "Confidence", "Matched fields", "Conflicting fields", "Reason", "Created", "Decision"].map((heading) => <th key={heading} scope="col" className="th sticky top-0 bg-surf">{heading}</th>)}</tr></thead>
-            <tbody>{items.map((item) => <tr key={item.match_result_id} className="align-top hover:bg-canvas">
+            <thead><tr>{["Match result", "Concord patient A", "Concord patient B", "AI decision", "Confidence", "Matched fields", "Conflicting fields", "Reason", "Created", "Patient details", "Decision"].map((heading) => <th key={heading} scope="col" className="th sticky top-0 bg-surf">{heading}</th>)}</tr></thead>
+            <tbody>{items.map((item) => <Fragment key={item.match_result_id}><tr className="align-top hover:bg-canvas">
               <td className="td font-mono text-xs">{item.match_result_id}</td>
               <td className="td font-mono text-xs">{item.concord_patient_id_a}</td>
               <td className="td font-mono text-xs">{item.concord_patient_id_b}</td>
@@ -173,13 +216,14 @@ function LiveReviewPage() {
               <td className="td">{(item.confidence * 100).toFixed(1)}%</td>
               <td className="td">{item.matched_fields.length ? item.matched_fields.join(", ") : "None"}</td>
               <td className="td">{item.conflicting_fields.length ? item.conflicting_fields.join(", ") : "None"}</td>
-              <td className="td">{item.reason ?? "No reason provided"}</td>
+              <td className="td">{item.reason ? mask.revealed ? item.reason : "Hidden while patient privacy masking is active." : "No reason provided"}</td>
               <td className="td whitespace-nowrap">{new Date(item.created_at).toLocaleString()}</td>
+              <td className="td"><button className="btn whitespace-nowrap" aria-expanded={expandedId === item.match_result_id} onClick={() => setExpandedId(expandedId === item.match_result_id ? null : item.match_result_id)}>{expandedId === item.match_result_id ? "Hide details" : "Compare details"}</button></td>
               <td className="td whitespace-nowrap"><div className="flex gap-1">
                 <button className="btn btn-primary" disabled={busy !== null} onClick={() => void decide(item, "MATCH")}>{busy === item.match_result_id ? "Saving…" : "Confirm match"}</button>
                 <button className="btn btn-danger" disabled={busy !== null} onClick={() => void decide(item, "NO_MATCH")}>Reject match</button>
               </div></td>
-            </tr>)}</tbody>
+            </tr>{expandedId === item.match_result_id && <tr><td className="td bg-canvas" colSpan={11}><PatientReviewComparison item={item} /></td></tr>}</Fragment>)}</tbody>
           </table></div>
         )}
       </section>

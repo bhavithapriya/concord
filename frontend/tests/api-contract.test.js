@@ -18,6 +18,8 @@ function loadApi(baseUrl, responses) {
     module,
     exports: module.exports,
     process: { env: { NEXT_PUBLIC_API_BASE_URL: baseUrl } },
+    Headers,
+    FormData,
     require: (id) => {
       if (id === "./mock") return mockData;
       throw new Error(`Unexpected module import: ${id}`);
@@ -72,6 +74,7 @@ test("API methods use the confirmed /api/v1 paths, verbs, and request bodies", a
     ["http://concord.test/api/v1/reviews/review-1/feedback", "GET"],
   ]);
   assert.deepEqual(JSON.parse(requests[0].init.body), matchingRequest);
+  assert.equal(requests[0].init.headers.get("content-type"), "application/json");
   assert.deepEqual(JSON.parse(requests[2].init.body), decisionRequest);
   assert.deepEqual(JSON.parse(requests[3].init.body), { human_decision: "NO_MATCH" });
   assert.deepEqual(JSON.parse(requests[4].init.body), feedbackRequest);
@@ -112,11 +115,82 @@ test("patient response maps only fields supplied by the backend", async () => {
   assert.equal("hospital" in patients[0], false);
 });
 
+test("patient detail and FHIR conversion use only confirmed backend routes", async () => {
+  const patient = {
+    concord_patient_id: "123e4567-e89b-12d3-a456-426614174000",
+    first_name: "Ada",
+    middle_name: null,
+    last_name: "Lovelace",
+    date_of_birth: "1815-12-10",
+    gender: "Female",
+    phone: null,
+    email: null,
+    address: null,
+    postal_code: null,
+    marital_status: null,
+  };
+  const conversion = {
+    concord_patient_id: patient.concord_patient_id,
+    hapi_patient_id: "hapi-1",
+    resource_count: 1,
+    resources: [{ resourceType: "Patient", id: "p-1" }],
+    hapi: { resource_count: 1, resources: [{ resourceType: "Patient", concord_resource_id: "p-1", hapi_resource_id: "hapi-1", response: { resourceType: "Patient", id: "hapi-1" } }] },
+  };
+  const { api, requests } = loadApi("http://concord.test", [jsonResponse(patient), jsonResponse(conversion)]);
+
+  const details = await api.getPatient(patient.concord_patient_id);
+  const result = await api.convertPatientToFhir(patient.concord_patient_id);
+
+  assert.equal(requests[0].url, `http://concord.test/api/v1/patients/${patient.concord_patient_id}`);
+  assert.equal(requests[0].init.method ?? "GET", "GET");
+  assert.equal(requests[1].url, `http://concord.test/api/v1/fhir/convert/${patient.concord_patient_id}`);
+  assert.equal(requests[1].init.method, "POST");
+  assert.equal(details.concord_patient_id, patient.concord_patient_id);
+  assert.equal(result.hapi_patient_id, "hapi-1");
+});
+
+test("ingestion uses multipart form data without setting its content type", async () => {
+  const result = {
+    dataset_name: "hospital_a.csv",
+    source_system: "Hospital A",
+    total_records_received: 1,
+    source_rows_received: 1,
+    processed_records: 1,
+    rejected_records: 0,
+    validation_warnings: [],
+    errors: [],
+    records: [],
+    clinical_records_saved: {},
+  };
+  const { api, requests } = loadApi("http://concord.test", [jsonResponse(result)]);
+  const file = new Blob(["synthetic"], { type: "text/csv" });
+
+  await api.ingestDataset(file, "Hospital A");
+
+  const request = requests[0];
+  assert.equal(request.url, "http://concord.test/api/v1/ingestion/");
+  assert.equal(request.init.method, "POST");
+  assert.ok(request.init.body instanceof FormData);
+  assert.equal(request.init.body.get("source_system"), "Hospital A");
+  assert.equal(request.init.headers.get("content-type"), null);
+});
+
 test("API errors expose backend detail", async () => {
   const { api } = loadApi("http://concord.test", [jsonResponse({ detail: "Invalid human decision" }, 422)]);
   await assert.rejects(api.getPendingReviews(), (error) => {
     assert.equal(error.status, 422);
     assert.equal(error.message, "Invalid human decision");
+    return true;
+  });
+});
+
+test("structured validation errors remain available to the FHIR viewer", async () => {
+  const details = { message: "Invalid resources", errors: [{ resourceType: "Observation", errors: ["Missing status"] }] };
+  const { api } = loadApi("http://concord.test", [jsonResponse({ detail: details }, 422)]);
+  await assert.rejects(api.convertPatientToFhir("patient-1"), (error) => {
+    assert.equal(error.status, 422);
+    assert.equal(error.message, "Invalid resources");
+    assert.deepEqual(JSON.parse(JSON.stringify(error.details)), details);
     return true;
   });
 });

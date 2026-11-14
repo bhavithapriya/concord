@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.services.patient_mapper import db_patient_to_common_patient
 from app.models.match_result import MatchResult
 from app.models.patient_source import PatientSource
 from app.schemas.matching import (
@@ -48,11 +49,27 @@ def run_matching(
             detail="Patient B source record not found",
         )
 
+    # Convert database records into CommonPatient objects
+    try:
+        common_patient_a = db_patient_to_common_patient(db, patient_a)
+        common_patient_b = db_patient_to_common_patient(db, patient_b)
+    except LookupError as exc:
+     raise HTTPException(
+        status_code=404,
+        detail=str(exc),
+    ) from exc
+
     # Run Concord AI matching workflow
-    result = run_patient_matching(
-        patient_a=patient_a,
-        patient_b=patient_b,
-    )
+    try:
+        result = run_patient_matching(
+            patient_a=common_patient_a,
+            patient_b=common_patient_b,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="AI service unavailable",
+        ) from exc
 
     # Save AI matching result
     match_result = MatchResult(
@@ -79,9 +96,17 @@ def run_matching(
         ),
     )
 
-    db.add(match_result)
-    db.commit()
-    db.refresh(match_result)
+    try:
+      db.add(match_result)
+      db.commit()
+      db.refresh(match_result)
+
+    except Exception as exc:
+      db.rollback()
+      raise HTTPException(
+        status_code=500,
+        detail="Failed to save matching result",
+    ) from exc
 
     return MatchingResponse(
         match_result_id=match_result.match_result_id,
@@ -149,9 +174,12 @@ def create_test_match_result(
         reason="Test match result created for Human Review workflow.",
     )
 
+    
     db.add(match_result)
     db.commit()
     db.refresh(match_result)
+    
+    
 
     return MatchingResponse(
         match_result_id=match_result.match_result_id,

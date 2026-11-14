@@ -18,6 +18,8 @@ from fhir.observation_transformer import common_patient_to_fhir_observations
 from fhir.procedure_transformer import common_patient_to_fhir_procedures
 from fhir.allergy_transformer import common_patient_to_fhir_allergies
 
+from app.schemas.fhir import FhirConversionResponse
+
 
 router = APIRouter(
     prefix="/fhir",
@@ -25,7 +27,10 @@ router = APIRouter(
 )
 
 
-@router.post("/convert/{patient_id}")
+@router.post(
+    "/convert/{patient_id}",
+    response_model=FhirConversionResponse,
+)
 def convert_patient_to_fhir(
     patient_id: UUID,
     db: Session = Depends(get_db),

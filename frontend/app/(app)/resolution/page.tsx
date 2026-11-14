@@ -7,10 +7,10 @@ import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Status } from "@/components/ui/Status";
 import { AnalysisPanel, ConfidenceBar, FactorList, OutcomeChip, RecordCard, TierChip, recommendation } from "@/components/healthcare/Case";
-import { isMock } from "@/lib/api";
-import { useStore } from "@/lib/store";
+import { api, ApiError, isMock } from "@/lib/api";
+import { useMask, useStore } from "@/lib/store";
 import { hasConflict, outcomeOf } from "@/lib/similarity";
-import type { CaseStatus } from "@/lib/types";
+import type { CaseStatus, MatchingResponse, SourceRecordId } from "@/lib/types";
 type Kind = "confirm" | "reject" | "correct" | "unlink" | null;
 const REJECT = ["Different person", "Different date of birth", "Data entry error", "Other"], UNLINK = ["Wrong patient", "Linked in error", "Data entry error", "Other"];
 const TONE: Record<CaseStatus, "ok" | "info" | "warn" | "err"> = { Open: "info", Pending: "warn", Escalated: "err", Confirmed: "ok", Rejected: "info", Unlinked: "warn", "Auto-matched": "ok", "Auto-rejected": "info" };
@@ -80,19 +80,64 @@ function DemoResolution() {
     </>
   );
 }
+function isSourceRecordId(value: string): value is SourceRecordId {
+  return /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value.trim());
+}
+
 function MatchingDependency() {
+  const mask = useMask();
+  const [patientA, setPatientA] = useState(""), [patientB, setPatientB] = useState("");
+  const [result, setResult] = useState<MatchingResponse | null>(null);
+  const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  const run = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const sourceA = patientA.trim(), sourceB = patientB.trim();
+    if (!isSourceRecordId(sourceA) || !isSourceRecordId(sourceB)) {
+      setError("Enter valid PatientSource source-record UUIDs for both records. Concord patient IDs are not accepted.");
+      return;
+    }
+    if (sourceA === sourceB) {
+      setError("Choose two different source records.");
+      return;
+    }
+    setBusy(true); setError(null); setResult(null);
+    try { setResult(await api.runMatching({ patient_a_id: sourceA, patient_b_id: sourceB })); }
+    catch (e) { setError(e instanceof ApiError ? e.message : "The matching request failed. Check the connection and try again."); }
+    finally { setBusy(false); }
+  };
   return (
     <>
-      <PageHeader title="Patient Matching" description="Run Concord matching against two source patient records." />
+      <PageHeader title="Patient Matching" description="Run the backend matching workflow for two source patient records." />
       <section className="panel p-5">
-        <h2 className="font-semibold">Source-record identifiers are unavailable</h2>
+        <h2 className="font-semibold">Source-record UUIDs required</h2>
         <p className="mt-2 text-sm text-mute">
-          The matching API requires PatientSource source-record UUIDs. The available patient API returns Concord patient UUIDs only, and those identifiers cannot be used for matching. No source-record listing endpoint is configured in this frontend.
+          The matching API accepts PatientSource source-record UUIDs. The patient API provides Concord patient UUIDs, which are different and cannot be substituted. No source-record listing endpoint is available here.
         </p>
-        <p className="mt-3 text-sm text-mute">
-          Matching is disabled until a confirmed backend API can provide the source-record UUIDs for the selected patients. No request is sent with Concord patient IDs.
-        </p>
+        <form className="mt-4 grid gap-3 md:grid-cols-2" onSubmit={(event) => void run(event)}>
+          <label className="text-sm text-mute">Patient A source-record UUID
+            <input required className="field mt-1 font-mono" autoComplete="off" value={patientA} onChange={(event) => setPatientA(event.target.value)} />
+          </label>
+          <label className="text-sm text-mute">Patient B source-record UUID
+            <input required className="field mt-1 font-mono" autoComplete="off" value={patientB} onChange={(event) => setPatientB(event.target.value)} />
+          </label>
+          <p className="text-xs text-mute md:col-span-2">Obtain these exact IDs from the existing ingestion/source-record workflow. Running matching invokes the backend AI service and stores a match result.</p>
+          <div className="md:col-span-2"><button className="btn btn-primary" type="submit" disabled={busy}>{busy ? "Running matching…" : "Run matching"}</button></div>
+        </form>
+        {error && <p role="alert" className="mt-3 rounded bg-errbg p-3 text-sm text-err">{error}</p>}
       </section>
+      {result && <section className="panel mt-4 p-5" aria-live="polite">
+        <h2 className="font-semibold">Backend matching result</h2>
+        <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+          <div><dt className="text-mute">Match result ID</dt><dd className="break-all font-mono text-xs">{result.match_result_id}</dd></div>
+          <div><dt className="text-mute">Decision</dt><dd>{result.decision}</dd></div>
+          <div><dt className="text-mute">Confidence</dt><dd>{(result.confidence * 100).toFixed(1)}%</dd></div>
+          <div><dt className="text-mute">Source records</dt><dd className="break-all font-mono text-xs">{result.patient_a_id}<br />{result.patient_b_id}</dd></div>
+          <div><dt className="text-mute">Matched fields</dt><dd>{result.matched_fields.length ? result.matched_fields.join(", ") : "None returned"}</dd></div>
+          <div><dt className="text-mute">Conflicting fields</dt><dd>{result.conflicting_fields.length ? result.conflicting_fields.join(", ") : "None returned"}</dd></div>
+          <div className="sm:col-span-2"><dt className="text-mute">Reason / evidence</dt><dd className="whitespace-pre-wrap">{result.reason ? mask.revealed ? result.reason : "Hidden while patient privacy masking is active." : "No reason returned by the backend."}</dd></div>
+          {!!result.terminology_mappings.length && <div className="sm:col-span-2"><dt className="text-mute">Terminology mappings</dt><dd><pre className="mt-1 overflow-auto rounded bg-canvas p-3 text-xs">{JSON.stringify(result.terminology_mappings, null, 2)}</pre></dd></div>}
+        </dl>
+      </section>}
     </>
   );
 }

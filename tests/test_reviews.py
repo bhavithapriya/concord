@@ -14,8 +14,8 @@ from backend.app.api.v1.reviews import (
     submit_feedback,
     submit_review,
 )
-from backend.app.models.match_result import MatchResult
-from backend.app.models.review_record import ReviewRecord
+from app.models.match_result import MatchResult
+from app.models.review_record import ReviewRecord
 from backend.app.schemas.review import FeedbackRequest, ReviewRequest
 
 
@@ -443,3 +443,4 @@ def test_review_to_feedback_workflow(queue_session):
     assert retrieved.items[0].feedback_text == (
         "The conflicting phone number was reviewed."
     )
+

@@ -4,7 +4,7 @@ import pytest
 from fastapi import HTTPException
 
 from backend.app.api.v1.matching import create_test_match_result
-from backend.app.models.patient_source import PatientSource
+from app.models.patient_source import PatientSource
 from backend.app.schemas.matching import MatchingRequest
 
 
@@ -121,3 +121,4 @@ def test_test_result_uses_unique_source_records():
     assert response.patient_b_id == patient_b_id
     assert response.decision == "REVIEW"
     assert db.commit_count == 1
+
