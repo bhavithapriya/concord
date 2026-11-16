@@ -16,6 +16,7 @@ from app.services.ai_matching import run_patient_matching
 router = APIRouter(
     prefix="/matching",
     tags=["Matching"],
+    dependencies=[Depends(get_current_user)],
 )
 
 

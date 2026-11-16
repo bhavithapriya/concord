@@ -14,6 +14,7 @@ from app.schemas.patient import (
 router = APIRouter(
     prefix="/patients",
     tags=["Patients"],
+    dependencies=[Depends(get_current_user)],
 )
 
 

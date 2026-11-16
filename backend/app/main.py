@@ -31,6 +31,11 @@ app.include_router(
 )
 
 app.include_router(
+    auth_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
     patients_router,
     prefix="/api/v1",
 )
