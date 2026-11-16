@@ -47,3 +47,7 @@ class LoginRequest(BaseModel):
     @classmethod
     def validate_email(cls, v: str) -> str:
         return _validate_email(v)
+
+
+# Backward-compatible alias
+UserLogin = LoginRequest

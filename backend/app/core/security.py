@@ -1,6 +1,6 @@
 import os
 from datetime import datetime, timedelta, timezone
-from typing import Annotated
+from typing import Annotated, Optional
 
 import jwt
 from jwt.exceptions import ExpiredSignatureError, InvalidTokenError
@@ -8,10 +8,13 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
+from dotenv import load_dotenv
 
 from app.core.database import get_db
 from app.core.password import hash_password, verify_password
 from app.models.user import User
+
+load_dotenv()
 
 SECRET_KEY = os.getenv("JWT_SECRET_KEY", "")
 if len(SECRET_KEY) < 32:
@@ -34,13 +37,15 @@ class TokenData(BaseModel):
 
 
 def get_password_hash(password: str) -> str:
+    """Return Argon2 hash of plain password."""
     return hash_password(password)
 
 
 def create_access_token(
     data: dict,
-    expires_delta: timedelta | None = None
+    expires_delta: Optional[timedelta] = None,
 ) -> str:
+    """Create a signed JWT access token embedding data."""
     payload = data.copy()
     expire = datetime.now(timezone.utc) + (
         expires_delta
@@ -55,6 +60,7 @@ async def get_current_user(
     token: Annotated[str, Depends(oauth2_scheme)],
     db: Session = Depends(get_db),
 ) -> User:
+    """Validate JWT token and retrieve the user by ID."""
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
@@ -91,6 +97,7 @@ async def get_current_user(
 async def get_current_active_user(
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> User:
+    """Ensure the user account is active. Inactive users are rejected with HTTP 403."""
     if not current_user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

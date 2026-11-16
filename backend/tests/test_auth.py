@@ -12,6 +12,11 @@ from sqlalchemy.orm import sessionmaker
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 sys.path.append(project_root)
 
+os.environ.setdefault(
+    "JWT_SECRET_KEY",
+    "test-jwt-secret-key-configured-with-at-least-32-characters-for-testing",
+)
+
 # Import the FastAPI app
 from app.main import app
 from app.core.base import Base

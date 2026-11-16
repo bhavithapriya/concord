@@ -10,9 +10,9 @@ class User(Base):
 
     id            – UUID primary key (stored as a plain string).
     email         – unique login identifier; validated in Pydantic schemas.
-    hashed_password – Argon2id (or scrypt fallback) hash; never stored plain.
+    hashed_password – Argon2id hash; never stored plain.
     is_active     – when False the account is blocked (HTTP 403).
-    is_admin      – reserved for future authorisation; not enforced yet.
+    is_admin      – administrator status for authorization.
     created_at    – set server-side at INSERT time.
     """
 
@@ -24,3 +24,6 @@ class User(Base):
     is_active = Column(Boolean, default=True, nullable=False)
     is_admin = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+
+    def __repr__(self) -> str:
+        return f"<User {self.email}>"
