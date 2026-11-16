@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.security import get_current_active_user
 from app.services.patient_mapper import db_patient_to_common_patient
 from app.models.match_result import MatchResult
 from app.models.patient_source import PatientSource
@@ -16,6 +17,7 @@ from app.services.ai_matching import run_patient_matching
 router = APIRouter(
     prefix="/matching",
     tags=["Matching"],
+    dependencies=[Depends(get_current_active_user)],
 )
 
 

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.security import get_current_active_user
 from app.models.patient import ConcordPatient
 from app.schemas.patient import (
     PatientCreate,
@@ -14,6 +15,7 @@ from app.schemas.patient import (
 router = APIRouter(
     prefix="/patients",
     tags=["Patients"],
+    dependencies=[Depends(get_current_active_user)],
 )
 
 

@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.security import get_current_active_user
 from app.models.patient import ConcordPatient
 from app.services.fhir_service import patient_model_to_common
 
@@ -24,6 +25,7 @@ from app.schemas.fhir import FhirConversionResponse
 router = APIRouter(
     prefix="/fhir",
     tags=["FHIR"],
+    dependencies=[Depends(get_current_active_user)],
 )
 
 

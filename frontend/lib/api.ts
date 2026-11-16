@@ -221,6 +221,50 @@ export interface Api {
 }
 
 // =====================================================
+// AUTHENTICATION API
+// =====================================================
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  is_active: boolean;
+  is_admin: boolean;
+}
+
+export interface AuthTokenResponse {
+  access_token: string;
+  token_type: string;
+}
+
+export async function login(
+  email: string,
+  password: string
+): Promise<AuthUser> {
+  const form = new URLSearchParams();
+  form.set("username", email);
+  form.set("password", password);
+
+  const response = await req<AuthTokenResponse>("/auth/login", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: form,
+  });
+
+  setAuthToken(response.access_token);
+  return getCurrentUser();
+}
+
+export async function getCurrentUser(): Promise<AuthUser> {
+  return req<AuthUser>("/auth/me");
+}
+
+export function logout(): void {
+  clearAuthToken();
+}
+
+// =====================================================
 // API BASE CONFIGURATION
 // =====================================================
 
@@ -239,6 +283,27 @@ const BASE = configuredBase
 export const isMock = !BASE;
 
 // =====================================================
+// AUTHENTICATION TOKEN MANAGEMENT
+// =====================================================
+
+const AUTH_TOKEN_KEY = "concord_access_token";
+
+export function getAuthToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(AUTH_TOKEN_KEY);
+}
+
+export function setAuthToken(token: string): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(AUTH_TOKEN_KEY, token);
+}
+
+export function clearAuthToken(): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(AUTH_TOKEN_KEY);
+}
+
+// =====================================================
 // COMMON HTTP REQUEST FUNCTION
 // =====================================================
 
@@ -255,6 +320,11 @@ async function req<T>(
   }
 
   const headers = new Headers(init?.headers);
+  const token = getAuthToken();
+
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
 
   const multipart =
     typeof FormData !== "undefined" &&
@@ -262,7 +332,9 @@ async function req<T>(
 
   if (multipart) {
     headers.delete("Content-Type");
-  } else {
+  } else if (init?.body instanceof URLSearchParams) {
+    headers.set("Content-Type", "application/x-www-form-urlencoded");
+  } else if (!headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
@@ -274,6 +346,10 @@ async function req<T>(
   });
 
   if (!res.ok) {
+    if (res.status === 401) {
+      clearAuthToken();
+    }
+
     const body = await res
       .json()
       .catch(() => undefined) as
