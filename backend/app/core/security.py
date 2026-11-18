@@ -104,3 +104,18 @@ async def get_current_active_user(
             detail="Inactive user account",
         )
     return current_user
+
+
+async def get_current_admin_user(
+    current_user: Annotated[User, Depends(get_current_active_user)],
+) -> User:
+    """Ensure the user has administrator privileges.
+
+    Ordinary reviewers / non-admins are rejected with HTTP 403 Forbidden.
+    """
+    if not current_user.is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Administrator privileges required",
+        )
+    return current_user

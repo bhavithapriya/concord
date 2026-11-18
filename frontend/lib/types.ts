@@ -23,6 +23,7 @@ export interface PatientResponse {
   address: string | null;
   postal_code: string | null;
   marital_status: string | null;
+  is_masked?: boolean;
 }
 export interface FhirResource extends Record<string, unknown> {
   resourceType: string;
@@ -114,3 +115,39 @@ export interface SessionInfo { id: string; device: string; network: string; star
 export type ServiceState = "Connected" | "Processing" | "Needs attention" | "Degraded" | "Failed";
 export interface SystemStatus { name: string; state: ServiceState; detail: string }
 export type Decision = Exclude<CaseStatus, "Auto-matched" | "Auto-rejected">;
+
+export interface RevealRequest {
+  patient_id?: string;
+  reason: string;
+  duration_seconds?: number;
+  duration_minutes?: number;
+}
+
+export interface RevealResponse {
+  active?: boolean;
+  status?: string;
+  revealed?: boolean;
+  patient_id?: string;
+  user?: string;
+  expires_at: string;
+  expires_in_seconds?: number;
+  duration_minutes?: number;
+  reason: string;
+}
+
+export interface RevealStatusResponse {
+  active?: boolean;
+  revealed?: boolean;
+  patient_id?: string | null;
+  expires_at: string | null;
+  expires_in_seconds?: number;
+  remaining_seconds?: number;
+  user?: string | null;
+  reason?: string | null;
+}
+
+export interface AuditVerificationResponse {
+  verified: boolean;
+  total_events: number;
+  error?: string | null;
+}

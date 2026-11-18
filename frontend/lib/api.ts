@@ -1,4 +1,6 @@
 import type {
+  AuditEvent,
+  AuditVerificationResponse,
   CaseStatus,
   FeedbackListResponse,
   FeedbackRequest,
@@ -11,6 +13,9 @@ import type {
   PatientResponse,
   PendingReviewQueue,
   ResolutionCase,
+  RevealRequest,
+  RevealResponse,
+  RevealStatusResponse,
   ReviewId,
   ReviewRequest,
   ReviewResponse,
@@ -154,7 +159,7 @@ export class ApiError extends Error {
 export interface Api {
   listCases(): Promise<ResolutionCase[]>;
 
-  listPatients(): Promise<Patient[]>;
+  listPatients(limit?: number, offset?: number): Promise<Patient[]>;
 
   getPatient(id: string): Promise<PatientResponse>;
 
@@ -218,6 +223,26 @@ export interface Api {
   getFeedback(
     reviewId: ReviewId
   ): Promise<FeedbackListResponse>;
+
+  revealPatientData(
+    reason: string,
+    durationSeconds?: number,
+    patientId?: string
+  ): Promise<RevealResponse>;
+
+  hidePatientData(patientId?: string): Promise<RevealStatusResponse>;
+
+  getPatientRevealStatus(patientId?: string): Promise<RevealStatusResponse>;
+
+  listAuditEvents(
+    category?: string,
+    user?: string,
+    limit?: number
+  ): Promise<AuditEvent[]>;
+
+  verifyAuditIntegrity(): Promise<AuditVerificationResponse>;
+
+  getThresholds(): Promise<Thresholds>;
 }
 
 // =====================================================
@@ -422,8 +447,8 @@ const unavailable = (path: string) =>
 const http: Api = {
   listCases: () => unavailable("/cases"),
 
-  listPatients: () =>
-    req<PatientResponse[]>("/patients/").then(
+  listPatients: (limit = 50, offset = 0) =>
+    req<PatientResponse[]>(`/patients/?limit=${limit}&offset=${offset}`).then(
       (patients) => patients.map(mapPatient)
     ),
 
@@ -448,8 +473,11 @@ const http: Api = {
   correctField: () =>
     unavailable("/cases/{id}/corrections"),
 
-  saveThresholds: () =>
-    unavailable("/settings/thresholds"),
+  saveThresholds: (t, note) =>
+    req<Thresholds>("/settings/thresholds", {
+      method: "PUT",
+      body: JSON.stringify({ match: t.match, reject: t.reject, term: t.term, note }),
+    }).then(() => undefined),
 
   revokeSession: () =>
     unavailable("/sessions/{id}"),
@@ -526,6 +554,43 @@ const http: Api = {
     req(
       `/reviews/${encodeURIComponent(reviewId)}/feedback`
     ),
+
+  revealPatientData: (reason, durationSeconds, patientId) =>
+    req<RevealResponse>("/patients/reveal", {
+      method: "POST",
+      body: JSON.stringify({
+        reason,
+        duration_seconds: durationSeconds,
+        patient_id: patientId,
+      }),
+    }),
+
+  hidePatientData: (patientId) => {
+    const query = patientId ? `?patient_id=${encodeURIComponent(patientId)}` : "";
+    return req<RevealStatusResponse>(`/patients/reveal/hide${query}`, {
+      method: "POST",
+      body: JSON.stringify({ patient_id: patientId }),
+    });
+  },
+
+  getPatientRevealStatus: (patientId) => {
+    const query = patientId ? `?patient_id=${encodeURIComponent(patientId)}` : "";
+    return req<RevealStatusResponse>(`/patients/reveal/status${query}`);
+  },
+
+  listAuditEvents: (category, user, limit = 100) => {
+    const params = new URLSearchParams();
+    if (category) params.set("category", category);
+    if (user) params.set("user", user);
+    params.set("limit", String(limit));
+    return req<AuditEvent[]>(`/audit/?${params.toString()}`);
+  },
+
+  verifyAuditIntegrity: () =>
+    req<AuditVerificationResponse>("/audit/verify"),
+
+  getThresholds: () =>
+    req<Thresholds>("/settings/thresholds"),
 };
 
 // =====================================================
@@ -590,6 +655,54 @@ const mock: Api = {
 
   getFeedback: () =>
     unavailable("/reviews/{review_id}/feedback"),
+
+  revealPatientData: (reason, durationSeconds = 300, patientId) =>
+    delay({
+      active: true,
+      revealed: true,
+      patient_id: patientId,
+      status: "active",
+      user: "mock.user@concord.local",
+      expires_at: new Date(Date.now() + durationSeconds * 1000).toISOString(),
+      expires_in_seconds: durationSeconds,
+      duration_minutes: Math.ceil(durationSeconds / 60),
+      reason,
+    }),
+
+  hidePatientData: (patientId) =>
+    delay({
+      active: false,
+      revealed: false,
+      patient_id: patientId || null,
+      expires_at: null,
+      expires_in_seconds: 0,
+      remaining_seconds: 0,
+      user: null,
+      reason: null,
+    }),
+
+  getPatientRevealStatus: (patientId) =>
+    delay({
+      active: false,
+      revealed: false,
+      patient_id: patientId || null,
+      expires_at: null,
+      expires_in_seconds: 0,
+      remaining_seconds: 0,
+      user: null,
+      reason: null,
+    }),
+
+  listAuditEvents: () => delay([]),
+
+  verifyAuditIntegrity: () =>
+    delay({
+      verified: true,
+      total_events: 0,
+      error: null,
+    }),
+
+  getThresholds: () => delay({ match: 0.85, reject: 0.5, term: 0.9 }),
 };
 
 // =====================================================

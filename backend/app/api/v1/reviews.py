@@ -4,12 +4,14 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session, aliased
 
+from app.core.audit import record_audit_event
 from app.core.database import get_db
 from app.core.security import get_current_active_user
 from app.models.feedback_record import FeedbackRecord
 from app.models.match_result import MatchResult
 from app.models.patient_source import PatientSource
 from app.models.review_record import ReviewRecord
+from app.models.user import User
 from app.schemas.review import (
     FeedbackListResponse,
     FeedbackRequest,
@@ -102,6 +104,7 @@ def submit_feedback(
     review_id: UUID,
     request: FeedbackRequest,
     db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_current_active_user),
 ):
     review = (
         db.query(ReviewRecord)
@@ -126,6 +129,21 @@ def submit_feedback(
         raise
 
     db.refresh(feedback)
+
+    user_ident = (
+        current_user.email
+        if isinstance(current_user, User) and current_user.email
+        else "reviewer"
+    )
+    record_audit_event(
+        user=user_ident,
+        action="Feedback submitted",
+        resource=f"Review {review_id}",
+        category="Review decision",
+        result="Success",
+        details={"feedback_type": request.feedback_type},
+    )
+
     return FeedbackResponse(
         feedback_id=feedback.feedback_id,
         review_id=feedback.review_id,
@@ -176,6 +194,7 @@ def submit_review(
     match_result_id: UUID,
     request: ReviewRequest,
     db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_current_active_user),
 ):
     if (
         request.match_result_id is not None
@@ -212,10 +231,17 @@ def submit_review(
         )
         db.add(review)
 
+    # Reviewer identity must be obtained from authenticated context, not trusted from frontend
+    reviewer_identity = (
+        current_user.email
+        if isinstance(current_user, User) and current_user.email
+        else (request.reviewer or "reviewer")
+    )
+
     review.human_decision = request.human_decision
     review.correction = request.correction
     review.final_decision = request.human_decision
-    review.reviewer = request.reviewer
+    review.reviewer = reviewer_identity
     review.reviewed_at = datetime.utcnow()
     match_result.decision = request.human_decision
 
@@ -226,6 +252,18 @@ def submit_review(
         raise
 
     db.refresh(review)
+
+    record_audit_event(
+        user=reviewer_identity,
+        action="Review decision submitted",
+        resource=f"MatchResult {match_result_id}",
+        category="Review decision",
+        result="Success",
+        details={
+            "human_decision": request.human_decision,
+            "correction": request.correction or "",
+        },
+    )
 
     return ReviewResponse(
         review_id=review.review_id,
