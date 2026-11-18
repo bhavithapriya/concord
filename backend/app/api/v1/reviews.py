@@ -104,7 +104,7 @@ def submit_feedback(
     review_id: UUID,
     request: FeedbackRequest,
     db: Session = Depends(get_db),
-    current_user: User | None = Depends(get_current_active_user),
+    current_user: User = Depends(get_current_active_user),
 ):
     review = (
         db.query(ReviewRecord)
@@ -130,13 +130,8 @@ def submit_feedback(
 
     db.refresh(feedback)
 
-    user_ident = (
-        current_user.email
-        if isinstance(current_user, User) and current_user.email
-        else "reviewer"
-    )
     record_audit_event(
-        user=user_ident,
+        user=current_user.email,
         action="Feedback submitted",
         resource=f"Review {review_id}",
         category="Review decision",
@@ -194,7 +189,7 @@ def submit_review(
     match_result_id: UUID,
     request: ReviewRequest,
     db: Session = Depends(get_db),
-    current_user: User | None = Depends(get_current_active_user),
+    current_user: User = Depends(get_current_active_user),
 ):
     if (
         request.match_result_id is not None
@@ -231,12 +226,7 @@ def submit_review(
         )
         db.add(review)
 
-    # Reviewer identity must be obtained from authenticated context, not trusted from frontend
-    reviewer_identity = (
-        current_user.email
-        if isinstance(current_user, User) and current_user.email
-        else (request.reviewer or "reviewer")
-    )
+    reviewer_identity = current_user.email
 
     review.human_decision = request.human_decision
     review.correction = request.correction

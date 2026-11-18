@@ -325,12 +325,7 @@ def test_t03_patient_list_pagination_absence(reviewer_token):
 # ===========================================================================
 
 def test_t04_audit_access_control(admin_token, reviewer_token):
-    """VULNERABILITY REPRODUCTION:
-    Test audit endpoints with:
-    1. Unauthenticated client -> Expected 401 Unauthorized
-    2. Ordinary reviewer -> VULNERABILITY CHECK: Does it allow 200 OK?
-    3. Administrator -> Expected 200 OK
-    """
+    """Audit endpoints are restricted to administrators."""
     # 1. Unauthenticated access
     unauth_list = client.get("/api/v1/audit/")
     unauth_verify = client.get("/api/v1/audit/verify")
@@ -346,16 +341,12 @@ def test_t04_audit_access_control(admin_token, reviewer_token):
     assert isinstance(admin_list.json(), list)
     assert admin_verify.json()["verified"] is True
 
-    # 3. Ordinary reviewer access (Non-admin) -> VULNERABILITY CHECK
+    # 3. Ordinary reviewer access is forbidden.
     reviewer_headers = {"Authorization": f"Bearer {reviewer_token}"}
     reviewer_list = client.get("/api/v1/audit/", headers=reviewer_headers)
     reviewer_verify = client.get("/api/v1/audit/verify", headers=reviewer_headers)
-
-    # REPRODUCED: Reviewer is granted HTTP 200 access to full audit trail and verify endpoint
-    # because router uses get_current_active_user instead of get_current_admin_user!
-    assert reviewer_list.status_code == 200, "Vulnerability T-04: Ordinary reviewer can view audit logs"
-    assert reviewer_verify.status_code == 200, "Vulnerability T-04: Ordinary reviewer can trigger audit verify"
-    assert len(reviewer_list.json()) >= 0
+    assert reviewer_list.status_code == 403
+    assert reviewer_verify.status_code == 403
 
 
 # ===========================================================================

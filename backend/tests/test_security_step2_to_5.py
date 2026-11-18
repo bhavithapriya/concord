@@ -409,9 +409,15 @@ def test_reveal_expiration():
 
 
 def test_admin_only_settings_thresholds(admin_token, reviewer_token):
-    """Reviewers cannot update thresholds; Admins can."""
+    """Active reviewers can read thresholds, but only admins can update them."""
     admin_headers = {"Authorization": f"Bearer {admin_token}"}
     reviewer_headers = {"Authorization": f"Bearer {reviewer_token}"}
+
+    reviewer_read = client.get(
+        "/api/v1/settings/thresholds",
+        headers=reviewer_headers,
+    )
+    assert reviewer_read.status_code == 200
 
     # Reviewer attempting PUT /settings/thresholds -> 403 Forbidden
     payload = {
