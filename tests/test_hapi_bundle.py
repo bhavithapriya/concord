@@ -1,4 +1,5 @@
 from datetime import date
+import pytest
 
 from backend.app.schemas.common_patient import (
     CommonPatient,
@@ -16,6 +17,8 @@ from fhir.observation_transformer import common_patient_to_fhir_observations
 from fhir.medication_transformer import common_patient_to_fhir_medications
 from fhir.validator import validate_fhir_bundle
 from fhir.hapi_client import create_bundle
+
+pytestmark = pytest.mark.integration
 
 
 def test_create_fhir_bundle_in_hapi():

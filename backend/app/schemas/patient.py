@@ -8,7 +8,7 @@ class PatientBase(BaseModel):
     first_name: str
     last_name: str
     middle_name: str | None = None
-    date_of_birth: date
+    date_of_birth: date | None = None
     gender: str
     phone: str | None = None
     email: str | None = None

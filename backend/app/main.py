@@ -5,6 +5,7 @@ from backend.app.api.v1.patients import router as patients_router
 from backend.app.api.v1.matching import router as matching_router
 from backend.app.api.v1.reviews import router as reviews_router
 from backend.app.api.v1.fhir import router as fhir_router
+from backend.app.api.v1.ingestion import router as ingestion_router
 
 
 app = FastAPI(
@@ -38,4 +39,9 @@ app.include_router(
     fhir_router,
     prefix="/api/v1",
     tags=["FHIR"],
+)
+
+app.include_router(
+    ingestion_router,
+    prefix="/api/v1",
 )

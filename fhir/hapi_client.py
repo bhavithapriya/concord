@@ -1,7 +1,12 @@
+import os
+
 import requests
 
 
-HAPI_FHIR_BASE_URL = "http://localhost:8080/fhir"
+HAPI_FHIR_BASE_URL = os.getenv(
+    "HAPI_FHIR_BASE_URL",
+    "http://localhost:8080/fhir",
+).rstrip("/")
 
 
 def create_patient(fhir_patient: dict) -> dict:

@@ -10,6 +10,7 @@ def common_patient_to_fhir_medications(
     """
 
     medications = []
+    patient_id = patient.concord_patient_id or patient.source_patient_id
 
     for index, medication in enumerate(
         patient.medications,
@@ -47,16 +48,13 @@ def common_patient_to_fhir_medications(
         fhir_medication = {
             "resourceType": "MedicationRequest",
             "id": (
-                f"{patient.concord_patient_id}"
+                f"{patient_id}"
                 f"-medication-{index}"
             ),
             "status": fhir_status,
             "intent": "order",
             "subject": {
-                "reference": (
-                    f"Patient/"
-                    f"{patient.concord_patient_id or patient.source_patient_id}"
-                )
+                "reference": f"Patient/{patient_id}"
             },
             "medicationCodeableConcept": {
                 "text": medication.medication

@@ -1,16 +1,18 @@
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from backend.app.core.database import get_db
 from backend.app.models.match_result import MatchResult
+from backend.app.models.patient import ConcordPatient
 from backend.app.models.patient_source import PatientSource
 from backend.app.schemas.matching import (
     MatchingRequest,
     MatchingResponse,
 )
 from backend.app.services.ai_matching import run_patient_matching
+from backend.app.services.patient_mapper import source_patient_to_common_patient
 
 router = APIRouter(
     prefix="/matching",
@@ -48,10 +50,42 @@ def run_matching(
             detail="Patient B source record not found",
         )
 
+    if patient_a.source_system == patient_b.source_system:
+        raise HTTPException(
+            status_code=422,
+            detail="Matching requires records from different source systems",
+        )
+
+    if patient_a.concord_patient_id == patient_b.concord_patient_id:
+        raise HTTPException(
+            status_code=409,
+            detail="The source records are already linked to one Concord patient",
+        )
+
+    concord_patient_a = db.get(
+        ConcordPatient,
+        patient_a.concord_patient_id,
+    )
+    concord_patient_b = db.get(
+        ConcordPatient,
+        patient_b.concord_patient_id,
+    )
+    if concord_patient_a is None or concord_patient_b is None:
+        raise HTTPException(
+            status_code=409,
+            detail="A source record is missing its Concord patient",
+        )
+
     # Run Concord AI matching workflow
     result = run_patient_matching(
-        patient_a=patient_a,
-        patient_b=patient_b,
+        patient_a=source_patient_to_common_patient(
+            patient_a,
+            concord_patient_a,
+        ),
+        patient_b=source_patient_to_common_patient(
+            patient_b,
+            concord_patient_b,
+        ),
     )
 
     # Save AI matching result

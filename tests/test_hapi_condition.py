@@ -1,4 +1,5 @@
 from datetime import date
+import pytest
 
 from backend.app.schemas.common_patient import (
     CommonPatient,
@@ -8,6 +9,8 @@ from fhir.condition_transformer import (
     common_patient_to_fhir_conditions,
 )
 from fhir.hapi_client import create_patient, create_resource
+
+pytestmark = pytest.mark.integration
 
 
 def test_create_condition_in_hapi():

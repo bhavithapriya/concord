@@ -2,6 +2,7 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
+from pydantic import ValidationError
 
 from backend.app.schemas.common_patient import CommonPatient
 
@@ -55,18 +56,23 @@ def clean_string(value: Any) -> str | None:
 
 def clean_date(value: Any):
     """
-    Convert Hospital A dates from DD/MM/YYYY
-    into Python date objects.
+    Convert date values into Python date objects.
+    Supports DD/MM/YYYY, DD-Mon-YYYY, and ISO (YYYY-MM-DD) formats.
     """
     if pd.isna(value):
         return None
 
-    parsed_date = pd.to_datetime(
-        value,
-        format="%d/%m/%Y",
-        errors="coerce",
-    )
+    str_val = str(value).strip()
+    if not str_val:
+        return None
 
+    for fmt in ("%d/%m/%Y", "%d-%b-%Y", "%Y-%m-%d"):
+        try:
+            return pd.to_datetime(str_val, format=fmt).date()
+        except (ValueError, TypeError):
+            continue
+
+    parsed_date = pd.to_datetime(str_val, errors="coerce")
     if pd.isna(parsed_date):
         return None
 
@@ -89,115 +95,187 @@ def clean_float(value: Any) -> float | None:
 def normalize_hospital_a(df: pd.DataFrame) -> list[dict[str, Any]]:
     """
     Normalize Hospital A records into the Concord common structure.
+    Aggregates encounter rows belonging to the same patient (grouped by Patient_ID).
     """
 
-    records = []
+    patient_records: dict[str, dict[str, Any]] = {}
 
     for _, row in df.iterrows():
-        record = {
-            "source_patient_id": clean_string(row["Patient_ID"]),
-            "first_name": clean_string(row["First_Name"]),
-            "last_name": clean_string(row["Last_Name"]),
-            "middle_name": clean_string(row["Middle_Name"]),
-            "date_of_birth": clean_date(row["DOB"]),
-            "gender": clean_string(row["Gender"]),
+        pid = clean_string(row["Patient_ID"])
+        if not pid:
+            continue
 
-            "phone": clean_string(row["Phone"]),
-            "email": clean_string(row["Email"]),
-            "address": clean_string(row["Address"]),
-            "postal_code": clean_string(row["Postal_Code"]),
-            "marital_status": clean_string(row["Marital_Status"]),
+        if pid not in patient_records:
+            patient_records[pid] = {
+                "source_patient_id": pid,
+                "first_name": clean_string(row["First_Name"]),
+                "last_name": clean_string(row["Last_Name"]),
+                "middle_name": clean_string(row["Middle_Name"]),
+                "date_of_birth": clean_date(row["DOB"]),
+                "gender": clean_string(row["Gender"]),
 
-            "encounters": [
+                "phone": clean_string(row["Phone"]),
+                "email": clean_string(row["Email"]),
+                "address": clean_string(row["Address"]),
+                "postal_code": clean_string(row["Postal_Code"]),
+                "marital_status": clean_string(row["Marital_Status"]),
+
+                "encounters": [],
+                "conditions": [],
+                "medications": [],
+                "observations": [],
+                "vital_signs": [],
+                "procedures": [],
+                "allergies": [],
+            }
+        else:
+            rec = patient_records[pid]
+            if rec["middle_name"] is None:
+                rec["middle_name"] = clean_string(row["Middle_Name"])
+            if rec["date_of_birth"] is None:
+                rec["date_of_birth"] = clean_date(row["DOB"])
+            if rec["phone"] is None:
+                rec["phone"] = clean_string(row["Phone"])
+            if rec["email"] is None:
+                rec["email"] = clean_string(row["Email"])
+            if rec["address"] is None:
+                rec["address"] = clean_string(row["Address"])
+            if rec["postal_code"] is None:
+                rec["postal_code"] = clean_string(row["Postal_Code"])
+            if rec["marital_status"] is None:
+                rec["marital_status"] = clean_string(row["Marital_Status"])
+
+        rec = patient_records[pid]
+
+        # Encounters
+        encounter_id = clean_string(row["Encounter_ID"])
+        if encounter_id and not any(
+            e["encounter_id"] == encounter_id for e in rec["encounters"]
+        ):
+            rec["encounters"].append(
                 {
-                    "encounter_id": clean_string(row["Encounter_ID"]),
+                    "encounter_id": encounter_id,
                     "type": clean_string(row["Encounter_Type"]),
                     "encounter_date": clean_date(row["Encounter_Date"]),
                     "reason": clean_string(row["Encounter_Reason"]),
                     "status": clean_string(row["Encounter_Status"]),
                 }
-            ],
+            )
 
-            "conditions": [
-                {
-                    "diagnosis": clean_string(row["Diagnosis"]),
-                    "code": clean_string(row["Diagnosis_Code"]),
-                    "description": clean_string(
-                        row["Diagnosis_Description"]
-                    ),
-                    "status": clean_string(row["Diagnosis_Status"]),
-                    "onset_date": clean_date(
-                        row["Diagnosis_Onset_Date"]
-                    ),
-                }
-            ],
+        # Conditions
+        diag = clean_string(row["Diagnosis"])
+        diag_code = clean_string(row["Diagnosis_Code"])
+        if diag or diag_code:
+            condition = {
+                "diagnosis": diag,
+                "code": diag_code,
+                "description": clean_string(
+                    row["Diagnosis_Description"]
+                ),
+                "status": clean_string(row["Diagnosis_Status"]),
+                "onset_date": clean_date(
+                    row["Diagnosis_Onset_Date"]
+                ),
+            }
+            if condition not in rec["conditions"]:
+                rec["conditions"].append(condition)
 
-            "medications": [
-                {
-                    "medication": clean_string(row["Medication"]),
-                    "code": clean_string(row["Medication_Code"]),
-                    "dose": clean_string(row["Dose"]),
-                    "unit": clean_string(row["Dose_Unit"]),
-                    "route": clean_string(row["Route"]),
-                    "frequency": clean_string(row["Frequency"]),
-                    "status": clean_string(row["Medication_Status"]),
-                }
-            ],
+        # Medications
+        med = clean_string(row["Medication"])
+        med_code = clean_string(row["Medication_Code"])
+        if med or med_code:
+            medication = {
+                "medication": med,
+                "code": med_code,
+                "dose": clean_string(row["Dose"]),
+                "unit": clean_string(row["Dose_Unit"]),
+                "route": clean_string(row["Route"]),
+                "frequency": clean_string(row["Frequency"]),
+                "status": clean_string(row["Medication_Status"]),
+            }
+            if medication not in rec["medications"]:
+                rec["medications"].append(medication)
 
-            "observations": [
-                {
-                    "test": clean_string(row["Lab_Test"]),
-                    "code": clean_string(row["Lab_Code"]),
-                    "value": clean_float(row["Lab_Value"]),
-                    "unit": clean_string(row["Lab_Unit"]),
-                    "reference_range": clean_string(
-                        row["Reference_Range"]
-                    ),
-                    "observation_date": clean_date(row["Lab_Date"]),
-                }
-            ],
+        # Observations (Labs)
+        lab_test = clean_string(row["Lab_Test"])
+        lab_code = clean_string(row["Lab_Code"])
+        if lab_test or lab_code:
+            obs = {
+                "test": lab_test,
+                "code": lab_code,
+                "value": clean_float(row["Lab_Value"]),
+                "unit": clean_string(row["Lab_Unit"]),
+                "reference_range": clean_string(
+                    row["Reference_Range"]
+                ),
+                "observation_date": clean_date(row["Lab_Date"]),
+            }
+            if obs not in rec["observations"]:
+                rec["observations"].append(obs)
 
-            "vital_signs": [
-                {
-                    "blood_pressure": clean_string(
-                        row["Blood_Pressure"]
-                    ),
-                    "heart_rate": clean_float(row["Heart_Rate"]),
-                    "temperature": clean_float(row["Temperature"]),
-                    "respiratory_rate": clean_float(
-                        row["Respiratory_Rate"]
-                    ),
-                    "spo2": clean_float(row["SpO2"]),
-                    "weight": clean_float(row["Weight"]),
-                    "height": clean_float(row["Height"]),
-                    "vital_date": clean_date(row["Vital_Date"]),
-                }
-            ],
+        # Vital Signs
+        bp = clean_string(row["Blood_Pressure"])
+        hr = clean_float(row["Heart_Rate"])
+        vital_date = clean_date(row["Vital_Date"])
+        temperature = clean_float(row["Temperature"])
+        respiratory_rate = clean_float(row["Respiratory_Rate"])
+        spo2 = clean_float(row["SpO2"])
+        weight = clean_float(row["Weight"])
+        height = clean_float(row["Height"])
+        if any(
+            value is not None and value != ""
+            for value in (
+                bp,
+                hr,
+                temperature,
+                respiratory_rate,
+                spo2,
+                weight,
+                height,
+                vital_date,
+            )
+        ):
+            vital = {
+                "blood_pressure": bp,
+                "heart_rate": hr,
+                "temperature": temperature,
+                "respiratory_rate": respiratory_rate,
+                "spo2": spo2,
+                "weight": weight,
+                "height": height,
+                "vital_date": vital_date,
+            }
+            if vital not in rec["vital_signs"]:
+                rec["vital_signs"].append(vital)
 
-            "procedures": [
-                {
-                    "procedure": clean_string(row["Procedure"]),
-                    "code": clean_string(row["Procedure_Code"]),
-                    "procedure_date": clean_date(
-                        row["Procedure_Date"]
-                    ),
-                    "status": clean_string(row["Procedure_Status"]),
-                }
-            ],
+        # Procedures
+        procedure = clean_string(row["Procedure"])
+        procedure_code = clean_string(row["Procedure_Code"])
+        if procedure or procedure_code:
+            proc = {
+                "procedure": procedure,
+                "code": procedure_code,
+                "procedure_date": clean_date(
+                    row["Procedure_Date"]
+                ),
+                "status": clean_string(row["Procedure_Status"]),
+            }
+            if proc not in rec["procedures"]:
+                rec["procedures"].append(proc)
 
-            "allergies": [
-                {
-                    "allergen": clean_string(row["Allergen"]),
-                    "reaction": clean_string(row["Reaction"]),
-                    "severity": clean_string(row["Severity"]),
-                    "status": clean_string(row["Allergy_Status"]),
-                }
-            ],
-        }
+        # Allergies
+        allergen = clean_string(row["Allergen"])
+        if allergen:
+            allergy = {
+                "allergen": allergen,
+                "reaction": clean_string(row["Reaction"]),
+                "severity": clean_string(row["Severity"]),
+                "status": clean_string(row["Allergy_Status"]),
+            }
+            if allergy not in rec["allergies"]:
+                rec["allergies"].append(allergy)
 
-        records.append(record)
-
-    return records
+    return list(patient_records.values())
 
 
 def validate_hospital_a_records(
@@ -214,13 +292,12 @@ def validate_hospital_a_records(
             validated_record = CommonPatient.model_validate(record)
             validated_records.append(validated_record)
 
-        except Exception as exc:
+        except ValidationError as exc:
             source_patient_id = record.get("source_patient_id")
-
-            print(
-                f"Validation failed for patient "
+            raise ValueError(
+                f"Validation failed for Hospital A patient "
                 f"{source_patient_id}: {exc}"
-            )
+            ) from exc
 
     return validated_records
 
@@ -269,7 +346,7 @@ def normalize_hospital_b(
                     "diagnosis": clean_string(
                         item.get("description")
                     ),
-                    "code": clean_string(item.get("code")),
+                    "code": clean_string(item.get("icd10")),
                     "description": clean_string(
                         item.get("description")
                     ),
@@ -479,12 +556,11 @@ def validate_hospital_b_records(
             validated_record = CommonPatient.model_validate(record)
             validated_records.append(validated_record)
 
-        except Exception as exc:
+        except ValidationError as exc:
             source_patient_id = record.get("source_patient_id")
-
-            print(
-                f"Validation failed for patient "
+            raise ValueError(
+                f"Validation failed for Hospital B patient "
                 f"{source_patient_id}: {exc}"
-            )
+            ) from exc
 
     return validated_records

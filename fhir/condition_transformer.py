@@ -9,6 +9,7 @@ def common_patient_to_fhir_conditions(
     """
 
     conditions = []
+    patient_id = patient.concord_patient_id or patient.source_patient_id
 
     for index, condition in enumerate(patient.conditions, start=1):
 
@@ -18,13 +19,10 @@ def common_patient_to_fhir_conditions(
         fhir_condition = {
             "resourceType": "Condition",
             "id": (
-                f"{patient.concord_patient_id}-condition-{index}"
+                f"{patient_id}-condition-{index}"
             ),
             "subject": {
-                "reference": (
-                    f"Patient/"
-                    f"{patient.concord_patient_id or patient.source_patient_id}"
-                )
+                "reference": f"Patient/{patient_id}"
             },
             "code": {
                 "text": (
