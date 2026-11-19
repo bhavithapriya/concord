@@ -2,6 +2,8 @@ import json
 from datetime import date
 from pathlib import Path
 from uuid import uuid4
+
+from fastapi import Depends
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, func, select
@@ -11,6 +13,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.base import Base
 from app.core.database import get_db
+from app.core.security import get_current_active_user
 from app.main import app
 from app.models.clinical import (
     Allergy,
@@ -56,7 +59,12 @@ def api_client():
         with factory() as session:
             yield session
 
+    def override_authenticated_user(db: Session = Depends(get_db)):
+        db.execute(select(1))
+        return object()
+
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_current_active_user] = override_authenticated_user
     with TestClient(app) as client:
         yield client, factory
     app.dependency_overrides.clear()
@@ -200,23 +208,23 @@ def test_repository_synthetic_hospital_files_use_existing_formats(api_client):
     client, factory = api_client
     data_dir = Path(__file__).resolve().parents[1] / "data" / "synthetic"
     hospital_a = _upload_a(client, (data_dir / "hospital_a.csv").read_bytes())
-    hospital_b = _upload_b(
-        client,
-        json.loads((data_dir / "hospital_b.json").read_text(encoding="utf-8-sig")),
+    hospital_b_records = json.loads(
+        (data_dir / "hospital_b.json").read_text(encoding="utf-8-sig")
     )
+    hospital_b = _upload_b(client, hospital_b_records)
 
     assert hospital_a.status_code == 200
     assert hospital_a.json()["source_rows_received"] > hospital_a.json()["total_records_received"]
     assert hospital_a.json()["processed_records"] + hospital_a.json()["rejected_records"] == hospital_a.json()["total_records_received"]
     assert hospital_b.status_code == 200
     assert hospital_b.json()["source_rows_received"] == hospital_b.json()["total_records_received"]
-    assert hospital_b.json()["processed_records"] == 400
+    assert hospital_b.json()["processed_records"] == len(hospital_b_records)
     with factory() as db:
         assert db.scalar(select(func.count()).select_from(ConcordPatient)) == (
-            hospital_a.json()["processed_records"] + 400
+            hospital_a.json()["processed_records"] + len(hospital_b_records)
         )
         assert db.scalar(select(func.count()).select_from(PatientSource)) == (
-            hospital_a.json()["processed_records"] + 400
+            hospital_a.json()["processed_records"] + len(hospital_b_records)
         )
 
 
@@ -284,6 +292,18 @@ def test_xlsx_is_explicitly_unsupported(api_client):
     assert "XLSX" in response.json()["detail"]
 
 
+def test_source_system_must_match_file_extension(api_client):
+    client, _ = api_client
+    response = client.post(
+        "/api/v1/ingestion/",
+        data={"source_system": "Hospital A"},
+        files={"file": ("hospital_b.json", json.dumps([_hospital_b_record()]), "application/json")},
+    )
+
+    assert response.status_code == 415
+    assert "must use .csv" in response.json()["detail"]
+
+
 def test_source_mapping_requires_patient_and_unique_hospital_identifier(api_client):
     _, factory = api_client
 
@@ -329,7 +349,7 @@ def test_source_mapping_requires_patient_and_unique_hospital_identifier(api_clie
 
 
 def test_database_failure_rolls_back_patient_source_and_clinical(
-    api_client, monkeypatch: pytest.MonkeyPatch
+    api_client, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ):
     from app.services import ingestion as ingestion_service
 
@@ -347,6 +367,9 @@ def test_database_failure_rolls_back_patient_source_and_clinical(
 
     assert response.status_code == 500
     assert "rolled back" in response.json()["detail"]
+    assert "synthetic failure" in caplog.text
+    assert any(record.exc_info for record in caplog.records)
+    assert "synthetic failure" not in response.json()["detail"]
     with factory() as db:
         for model in (ConcordPatient, PatientSource, Encounter):
             assert db.scalar(select(func.count()).select_from(model)) == 0

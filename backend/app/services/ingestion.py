@@ -552,8 +552,10 @@ def ingest_upload(
         "allergies": 0,
         "vital_signs": 0,
     }
+    has_outer_transaction = db.in_transaction()
     try:
-        with db.begin():
+        transaction = db.begin_nested() if has_outer_transaction else db.begin()
+        with transaction:
             valid_source_ids = [
                 patient.source_patient_id for _, patient in valid_records
             ]
@@ -628,8 +630,11 @@ def ingest_upload(
                     }
                 )
             db.flush()
+        if has_outer_transaction:
+            db.commit()
     except SQLAlchemyError:
-        logger.error(
+        db.rollback()
+        logger.exception(
             "Ingestion transaction failed for source system %s; transaction rolled back.",
             normalized_source,
         )

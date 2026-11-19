@@ -269,6 +269,7 @@ export async function login(
   form.set("username", email);
   form.set("password", password);
 
+  clearAuthToken();
   const response = await req<AuthTokenResponse>("/auth/login", {
     method: "POST",
     headers: {
@@ -278,7 +279,12 @@ export async function login(
   });
 
   setAuthToken(response.access_token);
-  return getCurrentUser();
+  try {
+    return await getCurrentUser();
+  } catch (error) {
+    clearAuthToken();
+    throw error;
+  }
 }
 
 export async function getCurrentUser(): Promise<AuthUser> {
@@ -373,6 +379,9 @@ async function req<T>(
   if (!res.ok) {
     if (res.status === 401) {
       clearAuthToken();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("concord:unauthorized"));
+      }
     }
 
     const body = await res

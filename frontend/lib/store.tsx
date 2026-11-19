@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, ApiError, isMock } from "./api";
+import { api, ApiError, getAuthToken, getCurrentUser, isMock, login as authenticate, logout } from "./api";
 import { DEFAULT_THRESHOLDS } from "./mock";
 import { maskField, maskName, maskDob } from "./mask";
 import { demoScore, fieldState } from "./similarity";
@@ -23,12 +23,12 @@ const SEED: AuditEvent[] = [
 interface Toast { msg: string; undo?: () => void }
 interface StepReq { label: string; strict: boolean; run: () => void }
 export interface Store {
-  user: User | null; accountLocked: boolean; locked: boolean; idleLeft: number | null; idleMinutes: number;
+  user: User | null; authReady: boolean; accountLocked: boolean; locked: boolean; idleLeft: number | null; idleMinutes: number;
   cases: ResolutionCase[]; sessions: SessionInfo[]; audit: AuditEvent[]; thresholds: Thresholds; loading: boolean; error: string | null; reload: () => void;
   revealed: boolean; revealLeft: number; reveal: (reason: string) => void; hide: () => void;
   toast: Toast | null; notify: (msg: string, undo?: () => void) => void; dismissToast: () => void;
   stepReq: StepReq | null; stepUp: (label: string, run: () => void, strict?: boolean) => void; resolveStep: (ok: boolean) => number; cancelStep: () => void;
-  signIn: (email: string, password: string, role: Role) => string | null; signOut: () => void; lock: (why?: string) => void; unlock: (password: string) => string | null; touch: () => void;
+  signIn: (email: string, password: string, role: Role) => Promise<string | null>; signOut: () => void; lock: (why?: string) => void; unlock: (password: string) => string | null; touch: () => void;
   decide: (id: string, status: Decision, note: string) => void; correct: (id: string, idx: number, side: "a" | "b", value: string, note: string) => void;
   rerun: (id: string) => void; spot: (id: string) => void; flag: (id: string) => void;
   setThresholds: (t: Thresholds, note: string) => void; setIdleMinutes: (m: number) => void; revokeSessions: (ids: string[]) => void;
@@ -40,6 +40,7 @@ export function useStore(): Store { const s = useContext(Ctx); if (!s) throw new
 
 export function AppStoreProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
   const [accountLocked, setAccountLocked] = useState(false);
   const [locked, setLocked] = useState(false);
   const [cases, setCases] = useState<ResolutionCase[]>([]);
@@ -65,6 +66,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   const notify = useCallback((msg: string, undo?: () => void) => { clearTimeout(toastTimer.current); setToast({ msg, undo }); toastTimer.current = setTimeout(() => setToast(null), 8000); }, []);
 
   const doSignOut = useCallback(() => {
+    logout();
     setAudit((x) => [mkAudit("Signed out", "", "Access"), ...x]);
     setUser(null); setLocked(false); setRevealUntil(0); setStepReq(null); setToast(null); setCases([]); setSessions([]); setError(null);
   }, [mkAudit]);
@@ -87,6 +89,26 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     }).finally(() => setLoading(false));
   }, [doSignOut]);
   useEffect(() => { if (user) load(); }, [user, load]);
+  useEffect(() => {
+    const handleUnauthorized = () => doSignOut();
+    window.addEventListener("concord:unauthorized", handleUnauthorized);
+    if (isMock || !getAuthToken()) {
+      setAuthReady(true);
+    } else {
+      getCurrentUser()
+        .then((authUser) => {
+          const name = authUser.email.split("@")[0].replace(/[._]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) || "User";
+          setUser({ name, email: authUser.email, role: authUser.is_admin ? "Administrator" : "Clinical Reviewer" });
+        })
+        .catch((e: unknown) => {
+          if (!(e instanceof ApiError && e.status === 401)) {
+            setError(e instanceof Error ? e.message : "Unable to validate the saved session.");
+          }
+        })
+        .finally(() => setAuthReady(true));
+    }
+    return () => window.removeEventListener("concord:unauthorized", handleUnauthorized);
+  }, [doSignOut]);
 
   const lock = useCallback((why = "manual lock") => {
     if (!ref.current.user || ref.current.locked) return;
@@ -131,7 +153,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
   const who = () => ref.current.user?.name ?? "user";
 
   const value: Store = useMemo(() => ({
-    user, accountLocked, locked, idleLeft, idleMinutes, cases, sessions, audit, thresholds, loading, error, reload: load,
+    user, authReady, accountLocked, locked, idleLeft, idleMinutes, cases, sessions, audit, thresholds, loading, error, reload: load,
     revealed, revealLeft, toast, notify, dismissToast, stepReq, theme, setTheme, touch, lock, addAudit,
     reveal: (reason) => { setRevealUntil(Date.now() + REVEAL_MS); addAudit("Patient data revealed", reason, "Access"); },
     hide: () => { setRevealUntil(0); addAudit("Patient data hidden", "manual", "Access"); },
@@ -141,11 +163,26 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       if (!ok) { fails.current++; if (fails.current >= MAX_FAILS) { addAudit("Account locked", "5 failed verification attempts", "Access", "Failed"); setAccountLocked(true); setStepReq(null); doSignOut(); return 0; } return MAX_FAILS - fails.current; }
       fails.current = 0; lastAuth.current = Date.now(); const r = ref.current.stepReq; addAudit("Re-authenticated", `To ${r?.label ?? "continue"}`, "Access"); setStepReq(null); r?.run(); return MAX_FAILS;
     },
-    signIn: (email, password, role) => {
+    signIn: async (email, password, role) => {
       if (accountLocked) return "Account locked after repeated failed attempts. Contact your administrator.";
       if (!email.trim() || !password) return "Enter your email and password.";
-      // MOCK ONLY. In production sign-in goes through your identity provider (SSO + MFA) and the server sets an HTTP-only cookie.
       const nm = email.split("@")[0].replace(/[._]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) || "User";
+      if (!isMock) {
+        try {
+          const authUser = await authenticate(email.trim(), password);
+          const liveUser = {
+            name: authUser.email.split("@")[0].replace(/[._]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) || "User",
+            email: authUser.email,
+            role: authUser.is_admin ? "Administrator" as const : "Clinical Reviewer" as const,
+          };
+          lastAuth.current = Date.now(); lastActive.current = Date.now(); fails.current = 0;
+          setUser(liveUser); ref.current.user = liveUser; setAuthReady(true);
+          setAudit((x) => [mkAudit("Signed in", `Role ${liveUser.role}`, "Access"), ...x]);
+          return null;
+        } catch (e) {
+          return e instanceof Error ? e.message : "Unable to sign in.";
+        }
+      }
       lastAuth.current = Date.now(); lastActive.current = Date.now(); fails.current = 0;
       setUser({ name: nm, email: email.trim(), role }); ref.current.user = { name: nm, email: email.trim(), role };
       setAudit((x) => [mkAudit("Signed in", `Role ${role}`, "Access"), ...x]); return null;
@@ -176,7 +213,7 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     setIdleMinutes: (m) => { if (ref.current.user?.role !== "Administrator") return; setIdleMin(m); addAudit("Idle timeout changed", `${m} min`, "Configuration"); },
     revokeSessions: (ids) => { if (!isMock) { notify("Session revocation is not available through the confirmed backend API."); return; } const gone = sessions.filter((s) => ids.includes(s.id)); setSessions((x) => x.filter((s) => !ids.includes(s.id)));
       gone.forEach((g) => { addAudit("Session revoked", `${g.device} (${g.network})`, "Access"); api.revokeSession(g.id).catch(fail); }); notify(gone.length > 1 ? "Other sessions signed out." : "Session revoked."); },
-  }), [user, accountLocked, locked, idleLeft, idleMinutes, cases, sessions, audit, thresholds, loading, error, load, revealed, revealLeft, toast, notify, dismissToast, stepReq, theme, setTheme, touch, lock, addAudit, commit, mkAudit, doSignOut, fail]);
+  }), [user, authReady, accountLocked, locked, idleLeft, idleMinutes, cases, sessions, audit, thresholds, loading, error, load, revealed, revealLeft, toast, notify, dismissToast, stepReq, theme, setTheme, touch, lock, addAudit, commit, mkAudit, doSignOut, fail]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

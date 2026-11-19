@@ -12,6 +12,8 @@ function loadApi(baseUrl, responses) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const requests = [];
+  const storedValues = new Map();
+  const events = [];
   const module = { exports: {} };
   const mockData = { CASES: [], PATIENTS: [], SESSIONS: [], SYSTEM: [] };
   const context = {
@@ -20,6 +22,16 @@ function loadApi(baseUrl, responses) {
     process: { env: { NEXT_PUBLIC_API_BASE_URL: baseUrl } },
     Headers,
     FormData,
+    URLSearchParams,
+    Event,
+    window: {
+      localStorage: {
+        getItem: (key) => storedValues.get(key) ?? null,
+        setItem: (key, value) => storedValues.set(key, value),
+        removeItem: (key) => storedValues.delete(key),
+      },
+      dispatchEvent: (event) => events.push(event.type),
+    },
     require: (id) => {
       if (id === "./mock") return mockData;
       throw new Error(`Unexpected module import: ${id}`);
@@ -32,13 +44,41 @@ function loadApi(baseUrl, responses) {
     },
   };
   vm.runInNewContext(compiled, context, { filename: sourcePath });
-  return { ...module.exports, requests };
+  return { ...module.exports, requests, storedValues, events };
 }
 
 const jsonResponse = (body, status = 200) => ({
   ok: status >= 200 && status < 300,
   status,
   json: async () => body,
+});
+
+test("login stores the newly issued token and authenticated requests send it as a bearer token", async () => {
+  const { login, api, requests, storedValues } = loadApi("http://concord.test", [
+    jsonResponse({ access_token: "fresh-token", token_type: "bearer" }),
+    jsonResponse({ id: "user-1", email: "admin@example.org", is_active: true, is_admin: true }),
+    jsonResponse({ items: [], limit: 50, offset: 0 }),
+  ]);
+
+  await login("admin@example.org", "password");
+  await api.getPendingReviews();
+
+  assert.equal(storedValues.get("concord_access_token"), "fresh-token");
+  assert.equal(requests[0].init.headers.get("authorization"), null);
+  assert.equal(requests[1].init.headers.get("authorization"), "Bearer fresh-token");
+  assert.equal(requests[2].init.headers.get("authorization"), "Bearer fresh-token");
+});
+
+test("a 401 clears the saved token and notifies the authentication state", async () => {
+  const { api, setAuthToken, storedValues, events } = loadApi("http://concord.test", [
+    jsonResponse({ detail: "Not authenticated" }, 401),
+  ]);
+  setAuthToken("expired-token");
+
+  await assert.rejects(api.getPendingReviews());
+
+  assert.equal(storedValues.has("concord_access_token"), false);
+  assert.deepEqual(events, ["concord:unauthorized"]);
 });
 
 test("API methods use the confirmed /api/v1 paths, verbs, and request bodies", async () => {
@@ -104,7 +144,7 @@ test("patient response maps only fields supplied by the backend", async () => {
   const { api, requests } = loadApi("http://concord.test/api/v1/", [jsonResponse([backendPatient])]);
   const patients = await api.listPatients();
 
-  assert.equal(requests[0].url, "http://concord.test/api/v1/patients/");
+  assert.equal(requests[0].url, "http://concord.test/api/v1/patients/?limit=50&offset=0");
   assert.deepEqual(JSON.parse(JSON.stringify(patients[0])), {
     concordId: "concord-1",
     name: "Ada Lovelace",
