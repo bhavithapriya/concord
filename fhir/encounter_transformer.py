@@ -1,4 +1,4 @@
-from backend.app.schemas.common_patient import CommonPatient
+from app.schemas.common_patient import CommonPatient
 
 
 def common_patient_to_fhir_encounters(

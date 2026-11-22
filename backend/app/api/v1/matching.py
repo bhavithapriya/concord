@@ -3,18 +3,21 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from backend.app.core.database import get_db
-from backend.app.models.match_result import MatchResult
-from backend.app.models.patient_source import PatientSource
-from backend.app.schemas.matching import (
+from app.core.database import get_db
+from app.core.security import get_current_active_user
+from app.services.patient_mapper import db_patient_to_common_patient
+from app.models.match_result import MatchResult
+from app.models.patient_source import PatientSource
+from app.schemas.matching import (
     MatchingRequest,
     MatchingResponse,
 )
-from backend.app.services.ai_matching import run_patient_matching
+from app.services.ai_matching import run_patient_matching
 
 router = APIRouter(
     prefix="/matching",
     tags=["Matching"],
+    dependencies=[Depends(get_current_active_user)],
 )
 
 
@@ -48,11 +51,27 @@ def run_matching(
             detail="Patient B source record not found",
         )
 
+    # Convert database records into CommonPatient objects
+    try:
+        common_patient_a = db_patient_to_common_patient(db, patient_a)
+        common_patient_b = db_patient_to_common_patient(db, patient_b)
+    except LookupError as exc:
+     raise HTTPException(
+        status_code=404,
+        detail=str(exc),
+    ) from exc
+
     # Run Concord AI matching workflow
-    result = run_patient_matching(
-        patient_a=patient_a,
-        patient_b=patient_b,
-    )
+    try:
+        result = run_patient_matching(
+            patient_a=common_patient_a,
+            patient_b=common_patient_b,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail="AI service unavailable",
+        ) from exc
 
     # Save AI matching result
     match_result = MatchResult(
@@ -72,12 +91,24 @@ def run_matching(
             if value["match"] is False
         ],
         terminology_mappings=[],
-        reason="; ".join(result["evidence"]),
+        reason="; ".join(
+            [result["llm_reason"], *result["evidence"]]
+            if result["llm_reason"]
+            else result["evidence"]
+        ),
     )
 
-    db.add(match_result)
-    db.commit()
-    db.refresh(match_result)
+    try:
+      db.add(match_result)
+      db.commit()
+      db.refresh(match_result)
+
+    except Exception as exc:
+      db.rollback()
+      raise HTTPException(
+        status_code=500,
+        detail="Failed to save matching result",
+    ) from exc
 
     return MatchingResponse(
         match_result_id=match_result.match_result_id,
@@ -96,10 +127,39 @@ def create_test_match_result(
     request: MatchingRequest,
     db: Session = Depends(get_db),
 ):
+    source_a_records = (
+        db.query(PatientSource)
+        .filter(PatientSource.concord_patient_id == request.patient_a_id)
+        .all()
+    )
+    source_b_records = (
+        db.query(PatientSource)
+        .filter(PatientSource.concord_patient_id == request.patient_b_id)
+        .all()
+    )
+
+    if not source_a_records or not source_b_records:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                "Source identity records must be created through ingestion "
+                "for both Concord patients"
+            ),
+        )
+
+    if len(source_a_records) > 1 or len(source_b_records) > 1:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Ambiguous source identity: each Concord patient must have "
+                "exactly one PatientSource record"
+            ),
+        )
+
     match_result = MatchResult(
         match_result_id=uuid4(),
-        source_a_record_id=request.patient_a_id,
-        source_b_record_id=request.patient_b_id,
+        source_a_record_id=source_a_records[0].source_record_id,
+        source_b_record_id=source_b_records[0].source_record_id,
         decision="REVIEW",
         confidence=0.75,
         matched_fields=[
@@ -116,9 +176,12 @@ def create_test_match_result(
         reason="Test match result created for Human Review workflow.",
     )
 
+    
     db.add(match_result)
     db.commit()
     db.refresh(match_result)
+    
+    
 
     return MatchingResponse(
         match_result_id=match_result.match_result_id,

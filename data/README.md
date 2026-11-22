@@ -7,11 +7,11 @@ Synthetic-only data. No real patient/PHI data used.
 data/
   raw/                      (reserved for pre-synthesis source drops; empty for a synthetic-only project)
   synthetic/
-    master_patients.csv     500 master synthetic identities (ground-truth generator, NOT for AI runtime)
-    hospital_a.csv          400 patients, flat/legacy CSV, 788 encounter rows
-    hospital_b.json         400 patients, nested JSON, encounter-linked arrays
+    master_patients.csv     600 master synthetic identities (ground-truth generator, NOT for AI runtime)
+    hospital_a.csv          480 patients, flat/legacy CSV, 916 encounter rows
+    hospital_b.json         480 patients, nested JSON, encounter-linked arrays
   processed/
-    normalized_records.csv  common-schema version for AI + backend consumption (1567 rows)
+    normalized_records.csv  common-schema version for AI + backend consumption (1832 rows)
   terminology/
     snomed/ loinc/ icd10/ rxnorm/ ucum/   reference code tables used to build + will drive FHIR mapping
 
@@ -37,10 +37,20 @@ python3 validate_dataset.py
 ```
 Seeded with `random.seed(42)` / `Faker.seed(42)` — reruns are reproducible until the generator logic changes.
 
+## LOINC terminology and reference ranges
+LOINC codes in `terminology/loinc/loinc_codes.csv` were checked against the official
+[LOINC code pages](https://loinc.org/). The table uses concise, project-facing lab
+labels; consult the official record for the full LOINC name and definition. LOINC use
+is subject to the current [LOINC License](https://loinc.org/license/).
+
+Reference ranges in the synthetic table are illustrative examples only. They are not
+clinical guidance or suitable for interpreting real results; actual ranges vary by
+laboratory, assay, age, sex, pregnancy status, and clinical context.
+
 ## Definition of Done — status
-All 15 automated checks pass (see validate_dataset.py output): 500 master identities,
-400/400 hospital split, 300 shared (100 Easy / 90 Moderate / 60 Difficult / 50 Ambiguous),
-~30 hard negatives, valid CSV/JSON schemas, ground truth kept separate from runtime data.
+All 15 automated checks pass (see validate_dataset.py output): 600 master identities,
+480/480 hospital split, 360 shared (120 Easy / 108 Moderate / 72 Difficult / 60 Ambiguous),
+36 hard negatives, valid CSV/JSON schemas, ground truth kept separate from runtime data.
 
 ## Still needs team sign-off before freezing (per spec §10, §13)
 - [ ] Share with Karunya for AI-suitability review

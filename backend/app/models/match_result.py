@@ -5,7 +5,7 @@ from sqlalchemy import DateTime, Float, ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from backend.app.core.base import Base
+from app.core.base import Base
 
 
 class MatchResult(Base):

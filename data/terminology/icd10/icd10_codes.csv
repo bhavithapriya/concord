@@ -1,13 +1,167 @@
 icd10_code,canonical_name
 E11.9,Type 2 Diabetes Mellitus
-I10,Essential Hypertension
-J45.909,Asthma
-E78.5,Hyperlipidemia
-K21.9,Gastroesophageal Reflux Disease
-M54.5,Low Back Pain
-F41.1,Generalized Anxiety Disorder
-N39.0,Urinary Tract Infection
-J06.9,Upper Respiratory Infection
+E10.9,Type 1 Diabetes Mellitus
 E03.9,Hypothyroidism
-G43.909,Migraine
+E05.90,"Thyrotoxicosis, Unspecified"
+E78.5,Hyperlipidemia
+E66.9,"Obesity, Unspecified"
+E55.9,"Vitamin D Deficiency, Unspecified"
+I10,Essential Hypertension
+I25.10,Atherosclerotic Heart Disease
+I50.9,"Heart Failure, Unspecified"
+I48.91,"Atrial Fibrillation, Unspecified"
+I63.9,"Cerebral Infarction, Unspecified"
+I83.90,Varicose Veins of Unspecified Lower Extremity
+J45.909,Asthma
+J44.9,Chronic Obstructive Pulmonary Disease
+J06.9,"Acute Upper Respiratory Infection, Unspecified"
+J18.9,"Pneumonia, Unspecified Organism"
+J20.9,"Acute Bronchitis, Unspecified"
+J30.9,"Allergic Rhinitis, Unspecified"
+N39.0,Urinary Tract Infection
+N18.9,"Chronic Kidney Disease, Unspecified"
+N17.9,"Acute Kidney Failure, Unspecified"
+N20.0,Calculus of Kidney
+K21.9,Gastroesophageal Reflux Disease
+K29.70,"Gastritis, Unspecified, Without Bleeding"
+K59.00,"Constipation, Unspecified"
+K58.9,Irritable Bowel Syndrome Without Diarrhea
+K76.0,"Fatty Liver, Not Elsewhere Classified"
+G43.909,"Migraine, Unspecified, Not Intractable"
+G44.209,"Tension-Type Headache, Unspecified"
+G40.909,"Epilepsy, Unspecified, Not Intractable"
+G62.9,"Polyneuropathy, Unspecified"
+F41.1,Generalized Anxiety Disorder
+F32.A,"Depression, Unspecified"
+F51.01,Primary Insomnia
+M54.50,"Low Back Pain, Unspecified"
+M17.9,"Osteoarthritis of Knee, Unspecified"
+M25.50,"Joint Pain, Unspecified"
+M79.3,"Panniculitis, Unspecified"
 L20.9,Atopic Dermatitis
+L30.9,"Dermatitis, Unspecified"
+L50.9,"Urticaria, Unspecified"
+B35.4,Tinea Corporis
+B18.1,Chronic Viral Hepatitis B Without Delta-Agent
+D50.9,"Iron Deficiency Anemia, Unspecified"
+D64.9,"Anemia, Unspecified"
+N92.6,"Irregular Menstruation, Unspecified"
+N91.2,"Amenorrhea, Unspecified"
+H10.9,"Conjunctivitis, Unspecified"
+H52.4,Presbyopia
+R51.9,"Headache, Unspecified"
+R50.9,"Fever, Unspecified"
+R05.9,"Cough, Unspecified"
+R10.9,Unspecified Abdominal Pain
+R42,Dizziness and Giddiness
+
+E11.65,Type 2 Diabetes Mellitus With Hyperglycemia
+E11.40,Type 2 Diabetes Mellitus With Diabetic Neuropathy Unspecified
+E78.2,Mixed Hyperlipidemia
+E04.1,Nontoxic Single Thyroid Nodule
+E06.3,Autoimmune Thyroiditis
+E66.01,Morbid Severe Obesity Due to Excess Calories
+I21.9,Acute Myocardial Infarction Unspecified
+I25.2,Old Myocardial Infarction
+I50.22,Chronic Systolic Heart Failure
+I48.0,Paroxysmal Atrial Fibrillation
+I73.9,Peripheral Vascular Disease Unspecified
+I34.0,Nonrheumatic Mitral Valve Regurgitation
+I42.9,Cardiomyopathy Unspecified
+R00.0,Tachycardia Unspecified
+J18.1,Lobar Pneumonia Unspecified Organism
+J21.9,Acute Bronchiolitis Unspecified
+J02.9,Acute Pharyngitis Unspecified
+J03.90,Acute Tonsillitis Unspecified
+J01.90,Acute Sinusitis Unspecified
+J30.1,Allergic Rhinitis Due to Pollen
+J96.01,Acute Respiratory Failure With Hypoxia
+U07.1,COVID-19
+A09,Infectious Gastroenteritis and Colitis Unspecified
+A15.9,Respiratory Tuberculosis Unspecified
+A16.9,Respiratory Tuberculosis Unspecified Without Mention of Bacteriological or Histological Confirmation
+A90,Dengue Fever
+B50.9,Plasmodium Falciparum Malaria Unspecified
+B54,Malaria Unspecified
+A01.00,Typhoid Fever Unspecified
+A08.4,Viral Intestinal Infection Unspecified
+B01.9,Varicella Without Complication
+B02.9,Zoster Without Complications
+B15.9,Acute Hepatitis A Without Hepatic Coma
+B18.2,Chronic Viral Hepatitis C
+B20,HIV Disease
+A41.9,Sepsis Unspecified Organism
+N30.00,Acute Cystitis Without Hematuria
+N30.01,Acute Cystitis With Hematuria
+N40.0,Benign Prostatic Hyperplasia Without Lower Urinary Tract Symptoms
+N40.1,Benign Prostatic Hyperplasia With Lower Urinary Tract Symptoms
+N80.9,Endometriosis Unspecified
+N83.209,Unspecified Ovarian Cyst Unspecified Side
+N76.0,Acute Vaginitis
+O21.9,Vomiting of Pregnancy Unspecified
+O24.419,Gestational Diabetes Mellitus in Pregnancy Unspecified Control
+O99.019,Anemia Complicating Pregnancy Unspecified Trimester
+Z34.90,Encounter for Supervision of Normal Pregnancy Unspecified Trimester
+N93.9,Abnormal Uterine and Vaginal Bleeding Unspecified
+N94.6,Dysmenorrhea Unspecified
+N95.1,Menopausal and Female Climacteric States
+G35,Multiple Sclerosis
+G20.A1,Parkinson's Disease Without Dyskinesia Without Fluctuations
+G30.9,Alzheimer's Disease Unspecified
+G47.33,Obstructive Sleep Apnea
+G56.00,Carpal Tunnel Syndrome Unspecified Upper Limb
+G70.00,Myasthenia Gravis Without Exacerbation
+F32.1,Major Depressive Disorder Single Episode Moderate
+F33.1,Major Depressive Disorder Recurrent Moderate
+F41.9,Anxiety Disorder Unspecified
+F90.9,Attention Deficit Hyperactivity Disorder Unspecified Type
+F20.9,Schizophrenia Unspecified
+M16.9,Osteoarthritis of Hip Unspecified
+M81.0,Age-Related Osteoporosis Without Current Pathological Fracture
+M10.9,Gout Unspecified
+M79.1,Myalgia
+M25.511,Pain in Right Shoulder
+M25.561,Pain in Right Knee
+M54.2,Cervicalgia
+M54.16,Radiculopathy Lumbar Region
+M32.9,Systemic Lupus Erythematosus Unspecified
+M06.9,Rheumatoid Arthritis Unspecified
+L40.9,Psoriasis Unspecified
+L03.90,Cellulitis Unspecified
+L70.0,Acne Vulgaris
+L60.0,Ingrowing Nail
+B37.9,Candidiasis Unspecified
+D25.9,Leiomyoma of Uterus Unspecified
+D17.9,Benign Lipomatous Neoplasm Unspecified
+D69.6,Thrombocytopenia Unspecified
+D72.829,Elevated White Blood Cell Count Unspecified
+D51.9,Vitamin B12 Deficiency Anemia Unspecified
+R73.03,Prediabetes
+R03.0,Elevated Blood Pressure Reading Without Diagnosis of Hypertension
+R06.02,Shortness of Breath
+R07.9,Chest Pain Unspecified
+R11.2,Nausea With Vomiting Unspecified
+R19.7,Diarrhea Unspecified
+R53.83,Other Fatigue
+R60.0,Localized Edema
+R55,Syncope and Collapse
+R63.4,Abnormal Weight Loss
+R35.0,Frequency of Micturition
+R39.9,Unspecified Symptoms and Signs Involving the Genitourinary System
+S06.0X0A,Concussion Without Loss of Consciousness Initial Encounter
+S52.501A,Unspecified Fracture of the Lower End of Right Radius Initial Encounter for Closed Fracture
+S72.001A,Fracture of Unspecified Part of Neck of Right Femur Initial Encounter for Closed Fracture
+S82.891A,Other Fracture of Right Lower Leg Initial Encounter for Closed Fracture
+T14.90XA,Injury Unspecified Initial Encounter
+H25.9,Age-Related Cataract Unspecified
+H40.9,Glaucoma Unspecified
+H66.90,Otitis Media Unspecified
+H60.90,Otitis Externa Unspecified
+H81.10,Benign Paroxysmal Vertigo Unspecified Ear
+K80.20,Calculus of Gallbladder Without Cholecystitis Without Obstruction
+K40.90,Unilateral Inguinal Hernia Without Obstruction or Gangrene Not Specified as Recurrent
+K35.80,Unspecified Acute Appendicitis
+K70.30,Alcoholic Cirrhosis of Liver Without Ascites
+K52.9,Noninfective Gastroenteritis and Colitis Unspecified
+K64.9,Hemorrhoids Unspecified
+K76.9,Liver Disease Unspecified

@@ -1,0 +1,245 @@
+"use client";
+import { Fragment, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import clsx from "clsx";
+import { PageHeader } from "@/components/layout/PageHeader";
+import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { Status } from "@/components/ui/Status";
+import { TierChip } from "@/components/healthcare/Case";
+import { api, ApiError, isMock } from "@/lib/api";
+import { useMask, useStore } from "@/lib/store";
+import type { FeedbackResponse, MatchResultId, PatientResponse, PendingReview, ReviewId, ReviewResponse } from "@/lib/types";
+
+const TABS = [["review", "Needs review"], ["match", "Auto-matched"], ["nomatch", "Auto-rejected"], ["all", "All"]] as const;
+const STAT = ["All", "Open", "Pending", "Escalated", "Confirmed", "Rejected", "Unlinked"];
+
+function messageOf(error: unknown) {
+  return error instanceof ApiError ? error.message : "The request failed. Check the connection and try again.";
+}
+
+function DemoReviewPage() {
+  const { cases, loading, error, reload, thresholds } = useStore(); const m = useMask();
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>("review"), [pri, setPri] = useState("All"), [st, setSt] = useState("All");
+  const openN = cases.filter((c) => !c.auto && ["Open", "Pending", "Escalated"].includes(c.status)).length;
+  const rows = cases.filter((c) => (tab === "all" || (tab === "review" ? !c.auto : tab === "match" ? c.auto === "MATCH" : c.auto === "NO_MATCH")) && (pri === "All" || c.priority === pri) && (st === "All" || c.status === st));
+  return (
+    <>
+      <PageHeader title="Review Queue" description="Cases that need a human decision before records are linked. Auto-decided cases can be spot-checked." />
+      <section className="panel">
+        <div role="group" aria-label="Case type" className="flex gap-1 overflow-x-auto border-b border-line px-3 pt-2">{TABS.map(([k, l]) => <button key={k} aria-pressed={tab === k} onClick={() => setTab(k)} className={clsx("whitespace-nowrap border-b-2 px-3 py-2", tab === k ? "border-accent font-semibold" : "border-transparent text-mute")}>{l}{k === "review" ? ` (${openN})` : ""}</button>)}</div>
+        <div className="flex flex-wrap gap-4 border-b border-line p-3 text-xs text-mute">
+          <label>Priority <select className="ml-1 rounded border border-line bg-surf px-2 py-1 text-sm" value={pri} onChange={(e) => setPri(e.target.value)}>{["All", "High", "Medium", "Low"].map((x) => <option key={x}>{x}</option>)}</select></label>
+          <label>Status <select className="ml-1 rounded border border-line bg-surf px-2 py-1 text-sm" value={st} onChange={(e) => setSt(e.target.value)}>{STAT.map((x) => <option key={x}>{x}</option>)}</select></label></div>
+        {error ? <ErrorState message={error} onRetry={reload} /> : loading && !cases.length ? <Skeleton rows={5} /> : rows.length === 0 ? <EmptyState title="No identity resolution cases require review." hint="No cases match these filters." action={<button className="btn" onClick={() => { setPri("All"); setSt("All"); }}>Clear filters</button>} /> : (
+          <div className="max-h-[70vh] overflow-auto"><table className="w-full text-[13px]"><thead><tr>{["Case", "Patient A", "Patient B", "Hospitals", "Confidence", "Reason", "Age", "Priority", "Reviewer", "Status"].map((h) => <th key={h} scope="col" className="th sticky top-0 bg-surf">{h}</th>)}</tr></thead>
+            <tbody>{rows.map((c) => <tr key={c.id} className="hover:bg-canvas"><td className="td"><Link className="font-medium text-lnk hover:underline" href={`/resolution?c=${c.id}`}>{c.id}</Link></td>
+              <td className="td">{m.name(c.fields[0].a)}<div className="text-xs text-mute">{c.patientAId}</div></td><td className="td">{m.name(c.fields[0].b)}<div className="text-xs text-mute">{c.patientBId}</div></td><td className="td">A → B</td>
+              <td className="td">{c.confidence}%<div className="mt-1">{c.confidence >= thresholds.match ? "High confidence" : <TierChip c={c.confidence} t={thresholds} />}</div></td><td className="td">{c.reason}</td><td className="td">{c.age}</td>
+              <td className="td">{c.priority === "High" ? <b>High</b> : c.priority}</td><td className="td">{c.reviewer}</td>
+              <td className="td">{["Open", "Confirmed", "Rejected", "Auto-matched", "Auto-rejected"].includes(c.status) ? c.status : <Status tone={c.status === "Escalated" ? "err" : "warn"}>{c.status}</Status>}</td></tr>)}</tbody></table></div>)}
+      </section>
+      <p className="mt-4 text-xs text-mute">Synthetic demo data only.</p>
+    </>
+  );
+}
+
+function FeedbackPanel({ reviewId }: { reviewId: ReviewId }) {
+  const [items, setItems] = useState<FeedbackResponse[]>([]);
+  const [feedbackType, setFeedbackType] = useState("");
+  const [feedbackText, setFeedbackText] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await api.getFeedback(reviewId);
+      setItems(response.items);
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [reviewId]);
+  useEffect(() => { void load(); }, [load]);
+
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (submitting || !feedbackType.trim()) return;
+    setSubmitting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await api.submitFeedback(reviewId, {
+        feedback_type: feedbackType.trim(),
+        ...(feedbackText.trim() ? { feedback_text: feedbackText.trim() } : {}),
+      });
+      setFeedbackType("");
+      setFeedbackText("");
+      setNotice("Feedback saved for future evaluation.");
+      await load();
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <section className="mt-3 rounded border border-line p-3">
+      <h4 className="font-medium">Reviewer feedback</h4>
+      <form className="mt-2 grid gap-2 sm:grid-cols-[1fr_2fr_auto]" onSubmit={submit}>
+        <label className="text-xs text-mute">Feedback type
+          <input required maxLength={30} className="field mt-1" value={feedbackType} onChange={(e) => setFeedbackType(e.target.value)} />
+        </label>
+        <label className="text-xs text-mute">Feedback text (optional)
+          <input className="field mt-1" value={feedbackText} onChange={(e) => setFeedbackText(e.target.value)} />
+        </label>
+        <button className="btn btn-primary self-end" type="submit" disabled={submitting || !feedbackType.trim()}>{submitting ? "Saving…" : "Submit feedback"}</button>
+      </form>
+      {notice && <p role="status" className="mt-2 text-sm text-ok">{notice}</p>}
+      {error && <p role="alert" className="mt-2 text-sm text-err">{error}</p>}
+      {loading ? <p className="mt-2 text-sm text-mute">Loading feedback…</p> : items.length ? (
+        <ul className="mt-3 divide-y divide-line">{items.map((item) => <li key={item.feedback_id} className="py-2 text-sm">
+          <b>{item.feedback_type}</b>{item.feedback_text && <span>: {item.feedback_text}</span>}<time className="ml-2 text-xs text-mute">{new Date(item.created_at).toLocaleString()}</time>
+        </li>)}</ul>
+      ) : <p className="mt-2 text-sm text-mute">No feedback has been submitted for this review.</p>}
+      <p className="mt-2 text-xs text-mute">Feedback is stored for future evaluation; it does not automatically fine-tune the LLM.</p>
+    </section>
+  );
+}
+
+function PatientReviewComparison({ item }: { item: PendingReview }) {
+  const mask = useMask();
+  const [patients, setPatients] = useState<[PatientResponse, PatientResponse] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    setLoading(true); setError(null);
+    try {
+      const [patientA, patientB] = await Promise.all([
+        api.getPatient(item.concord_patient_id_a),
+        api.getPatient(item.concord_patient_id_b),
+      ]);
+      setPatients([patientA, patientB]);
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [item.concord_patient_id_a, item.concord_patient_id_b]);
+  useEffect(() => { void load(); }, [load]);
+  const displayName = (patient: PatientResponse) => mask.name([patient.first_name, patient.middle_name, patient.last_name].filter(Boolean).join(" "));
+  const fields = (patient: PatientResponse) => [
+    ["Name", displayName(patient)],
+    ["Date of birth", mask.dob(patient.date_of_birth)],
+    ["Gender", patient.gender],
+    ["Phone", patient.phone ? mask.field("Phone", patient.phone) : "Not provided"],
+    ["Address", patient.address ? mask.field("Address", patient.address) : "Not provided"],
+  ] as const;
+  if (loading) return <p role="status" className="p-3 text-sm text-mute">Loading masked patient details…</p>;
+  if (error) return <div className="p-3"><p role="alert" className="text-sm text-err">{error}</p><button className="btn mt-2" onClick={() => void load()}>Retry</button></div>;
+  if (!patients) return null;
+  return <div className="grid gap-3 p-3 md:grid-cols-2">
+    {patients.map((patient, index) => <section key={patient.concord_patient_id} className="rounded border border-line p-3">
+      <h3 className="mb-2 text-sm font-semibold">Patient {index === 0 ? "A" : "B"}</h3>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+        {fields(patient).map(([label, value]) => <Fragment key={label}><dt className="text-mute">{label}</dt><dd className="break-words">{value || "Not provided"}</dd></Fragment>)}
+      </dl>
+    </section>)}
+  </div>;
+}
+
+function LiveReviewPage() {
+  const { user } = useStore();
+  const mask = useMask();
+  const [items, setItems] = useState<PendingReview[]>([]);
+  const [completed, setCompleted] = useState<ReviewResponse[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState<MatchResultId | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<MatchResultId | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await api.getPendingReviews(50, 0);
+      setItems(response.items);
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  const decide = async (item: PendingReview, human_decision: "MATCH" | "NO_MATCH") => {
+    if (busy) return;
+    setBusy(item.match_result_id);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await api.submitHumanDecision(item.match_result_id, {
+        human_decision,
+        ...(user?.name ? { reviewer: user.name } : {}),
+      });
+      setCompleted((previous) => [response, ...previous.filter((review) => review.review_id !== response.review_id)]);
+      setNotice(`Decision ${human_decision} saved for ${item.match_result_id}.`);
+      await load();
+    } catch (e) {
+      setError(messageOf(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <>
+      <PageHeader title="Review Queue" description="Review AI-flagged patient matches and record a human decision." />
+      {notice && <p role="status" className="mb-3 rounded border border-line bg-surf p-3 text-sm text-ok">{notice}</p>}
+      {error && <div role="alert" className="mb-3 rounded border border-err bg-errbg p-3 text-sm text-err">{error}<button className="btn ml-3" onClick={() => void load()}>Retry</button></div>}
+      <section className="panel">
+        {loading && !items.length ? <Skeleton rows={5} /> : !loading && !error && !items.length ? <EmptyState title="No pending reviews." hint="New AI REVIEW decisions will appear here." /> : items.length > 0 && (
+          <div className="max-h-[70vh] overflow-auto"><table className="w-full text-[13px]">
+            <thead><tr>{["Match result", "Concord patient A", "Concord patient B", "AI decision", "Confidence", "Matched fields", "Conflicting fields", "Reason", "Created", "Patient details", "Decision"].map((heading) => <th key={heading} scope="col" className="th sticky top-0 bg-surf">{heading}</th>)}</tr></thead>
+            <tbody>{items.map((item) => <Fragment key={item.match_result_id}><tr className="align-top hover:bg-canvas">
+              <td className="td font-mono text-xs">{item.match_result_id}</td>
+              <td className="td font-mono text-xs">{item.concord_patient_id_a}</td>
+              <td className="td font-mono text-xs">{item.concord_patient_id_b}</td>
+              <td className="td"><Status tone="warn">{item.ai_decision}</Status></td>
+              <td className="td">{(item.confidence * 100).toFixed(1)}%</td>
+              <td className="td">{item.matched_fields.length ? item.matched_fields.join(", ") : "None"}</td>
+              <td className="td">{item.conflicting_fields.length ? item.conflicting_fields.join(", ") : "None"}</td>
+              <td className="td">{item.reason ? mask.revealed ? item.reason : "Hidden while patient privacy masking is active." : "No reason provided"}</td>
+              <td className="td whitespace-nowrap">{new Date(item.created_at).toLocaleString()}</td>
+              <td className="td"><button className="btn whitespace-nowrap" aria-expanded={expandedId === item.match_result_id} onClick={() => setExpandedId(expandedId === item.match_result_id ? null : item.match_result_id)}>{expandedId === item.match_result_id ? "Hide details" : "Compare details"}</button></td>
+              <td className="td whitespace-nowrap"><div className="flex gap-1">
+                <button className="btn btn-primary" disabled={busy !== null} onClick={() => void decide(item, "MATCH")}>{busy === item.match_result_id ? "Saving…" : "Confirm match"}</button>
+                <button className="btn btn-danger" disabled={busy !== null} onClick={() => void decide(item, "NO_MATCH")}>Reject match</button>
+              </div></td>
+            </tr>{expandedId === item.match_result_id && <tr><td className="td bg-canvas" colSpan={11}><PatientReviewComparison item={item} /></td></tr>}</Fragment>)}</tbody>
+          </table></div>
+        )}
+      </section>
+      {!!completed.length && <section className="panel mt-4 p-4">
+        <h2 className="font-semibold">Recently reviewed</h2>
+        <p className="mt-1 text-xs text-mute">Submit or retrieve feedback using the review ID returned by the decision API.</p>
+        <div className="mt-3 space-y-3">{completed.map((review) => <article key={review.review_id} className="rounded border border-line p-3">
+          <p className="text-sm"><b>{review.human_decision}</b> · Match result <span className="font-mono">{review.match_result_id}</span></p>
+          <p className="text-xs text-mute">Review ID: <span className="font-mono">{review.review_id}</span>{review.reviewed_at && ` · ${new Date(review.reviewed_at).toLocaleString()}`}</p>
+          <FeedbackPanel reviewId={review.review_id} />
+        </article>)}</div>
+      </section>}
+    </>
+  );
+}
+
+export default function ReviewPage() {
+  return isMock ? <DemoReviewPage /> : <LiveReviewPage />;
+}
