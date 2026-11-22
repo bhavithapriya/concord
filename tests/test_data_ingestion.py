@@ -1,4 +1,4 @@
-from backend.app.services.data_ingestion import (
+from app.services.data_ingestion import (
     load_hospital_a,
     normalize_hospital_a,
     validate_hospital_a_records,
@@ -6,7 +6,7 @@ from backend.app.services.data_ingestion import (
     normalize_hospital_b,
     validate_hospital_b_records,
 )
-from backend.app.schemas.common_patient import CommonPatient
+from app.schemas.common_patient import CommonPatient
 
 
 def test_hospital_a_ingestion_and_encounter_grouping():

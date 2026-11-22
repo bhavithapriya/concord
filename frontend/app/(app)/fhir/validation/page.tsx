@@ -2,10 +2,12 @@
 import { useState } from "react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { isMock } from "@/lib/api";
 import { Status } from "@/components/ui/Status";
 import { VALIDATION } from "@/lib/mock2";
 import { useStore } from "@/lib/store";
-export default function ValidationPage() {
+import Link from "next/link";
+function DemoValidationPage() {
   const { addAudit, notify } = useStore(); const [f, setF] = useState("All");
   const rows = VALIDATION.filter((v) => f === "All" || v.severity === f);
   return (
@@ -19,4 +21,20 @@ export default function ValidationPage() {
       <p className="mt-4 text-xs text-mute">Synthetic data only.</p>
     </>
   );
+}
+
+function LiveValidationPage() {
+  return <>
+    <PageHeader title="FHIR Validation" description="Validation feedback from the backend's FHIR conversion workflow." />
+    <section className="panel p-5">
+      <h2 className="font-semibold">No standalone validation endpoint</h2>
+      <p className="mt-2 text-sm text-mute">The current FastAPI implementation validates generated clinical resources inside the conversion-and-submit endpoint. It does not expose a read-only validation route, and the Patient resource is not passed through that validator.</p>
+      <p className="mt-2 text-sm text-mute">Run an explicitly confirmed conversion from the Transformation page to see the actual validation outcome and any backend validation errors. The operation also submits resources to HAPI.</p>
+      <Link className="btn btn-primary mt-4 inline-block" href="/fhir/transformation">Open Transformation</Link>
+    </section>
+  </>;
+}
+
+export default function ValidationPage() {
+  return isMock ? <DemoValidationPage /> : <LiveValidationPage />;
 }

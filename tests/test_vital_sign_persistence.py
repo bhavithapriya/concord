@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from backend.app.models.clinical import (
+from app.models.clinical import (
     Allergy,
     Condition,
     Encounter,
@@ -14,9 +14,9 @@ from backend.app.models.clinical import (
     Procedure,
     VitalSign,
 )
-from backend.app.models.patient import ConcordPatient
-from backend.app.services.clinical_repository import save_clinical_records
-from backend.app.services.data_ingestion import (
+from app.models.patient import ConcordPatient
+from app.services.clinical_repository import save_clinical_records
+from app.services.data_ingestion import (
     load_hospital_a,
     load_hospital_b,
     normalize_hospital_a,
@@ -24,8 +24,8 @@ from backend.app.services.data_ingestion import (
     validate_hospital_a_records,
     validate_hospital_b_records,
 )
-from backend.app.services.fhir_service import patient_model_to_common
-from backend.app.core.base import Base
+from app.services.fhir_service import patient_model_to_common
+from app.core.base import Base
 from fhir.observation_transformer import common_patient_to_fhir_observations
 
 
@@ -119,7 +119,7 @@ def test_vitals_survive_ingestion_persistence_and_fhir_conversion(db, hospital):
 
 
 def test_incomplete_vitals_are_safe_and_empty_rows_are_not_persisted(db):
-    from backend.app.schemas.common_patient import (
+    from app.schemas.common_patient import (
         CommonPatient,
         Encounter as CommonEncounter,
         VitalSigns,
@@ -165,3 +165,45 @@ def test_incomplete_vitals_are_safe_and_empty_rows_are_not_persisted(db):
     assert observations[0]["id"].startswith(
         f"{concord_patient.concord_patient_id}-vital-"
     )
+
+
+def test_vital_units_survive_persistence_and_fhir_conversion(db):
+    from app.schemas.common_patient import CommonPatient, VitalSigns
+
+    patient = CommonPatient(
+        source_patient_id="HOSP-TEST-2",
+        first_name="Test",
+        last_name="Patient",
+        gender="unknown",
+        vital_signs=[
+            VitalSigns(weight=68, weight_unit="kg", height=170, height_unit="cm")
+        ],
+    )
+    concord_patient = ConcordPatient(
+        concord_patient_id=uuid4(),
+        first_name="Test",
+        last_name="Patient",
+        date_of_birth=None,
+        gender="unknown",
+    )
+    db.add(concord_patient)
+    db.commit()
+
+    save_clinical_records(db, patient, concord_patient.concord_patient_id)
+    resolved_patient = patient_model_to_common(concord_patient, db)
+    fhir_observations = common_patient_to_fhir_observations(resolved_patient)
+
+    weight = next(
+        item
+        for item in fhir_observations
+        if item["code"]["coding"][0]["code"] == "29463-7"
+    )
+    height = next(
+        item
+        for item in fhir_observations
+        if item["code"]["coding"][0]["code"] == "8302-2"
+    )
+    assert weight["valueQuantity"]["unit"] == "kg"
+    assert weight["valueQuantity"]["code"] == "kg"
+    assert height["valueQuantity"]["unit"] == "cm"
+    assert height["valueQuantity"]["code"] == "cm"

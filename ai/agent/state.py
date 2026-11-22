@@ -7,5 +7,9 @@ class PatientMatchingState(TypedDict):
     comparison: dict
     evidence: list[str]
     llm_response: str
+    llm_reason: str
     match_result: str
     confidence: float
+    final_decision: str | None
+    awaiting_human_review: bool
+    review_status: str

@@ -1,6 +1,6 @@
 import math
 
-from backend.app.schemas.common_patient import CommonPatient
+from app.schemas.common_patient import CommonPatient
 
 
 def _blood_pressure_observation(
@@ -183,35 +183,41 @@ def common_patient_to_fhir_observations(
                 "Heart Rate",
                 vital.heart_rate,
                 "8867-4",
+                "/min",
             ),
             "temperature": (
                 "Body Temperature",
                 vital.temperature,
                 "8310-5",
+                "Cel",
             ),
             "respiratory_rate": (
                 "Respiratory Rate",
                 vital.respiratory_rate,
                 "9279-1",
+                "/min",
             ),
             "spo2": (
                 "Oxygen Saturation",
                 vital.spo2,
                 "2708-6",
+                "%",
             ),
             "weight": (
                 "Body Weight",
                 vital.weight,
                 "29463-7",
+                vital.weight_unit or "kg",
             ),
             "height": (
                 "Body Height",
                 vital.height,
                 "8302-2",
+                vital.height_unit or "cm",
             ),
         }
 
-        for field, (display, value, code) in vital_values.items():
+        for field, (display, value, code, unit) in vital_values.items():
 
             if value is None or not math.isfinite(value):
                 continue
@@ -251,25 +257,20 @@ def common_patient_to_fhir_observations(
                 },
                 "valueQuantity": {
                     "value": value,
-                    "unit": {
-                        "heart_rate": "/min",
-                        "temperature": "Cel",
-                        "respiratory_rate": "/min",
-                        "spo2": "%",
-                        "weight": "kg",
-                        "height": "cm",
-                    }[field],
-                    "system": "http://unitsofmeasure.org",
-                    "code": {
-                        "heart_rate": "/min",
-                        "temperature": "Cel",
-                        "respiratory_rate": "/min",
-                        "spo2": "%",
-                        "weight": "kg",
-                        "height": "cm",
-                    }[field],
+                    "unit": unit,
                 },
             }
+            if field not in {"weight", "height"} or unit in {
+                "/min",
+                "Cel",
+                "%",
+                "kg",
+                "cm",
+            }:
+                fhir_observation["valueQuantity"]["system"] = (
+                    "http://unitsofmeasure.org"
+                )
+                fhir_observation["valueQuantity"]["code"] = unit
 
             if vital.vital_date:
                 fhir_observation["effectiveDateTime"] = (

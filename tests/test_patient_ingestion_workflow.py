@@ -4,8 +4,8 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from backend.app.core.base import Base
-from backend.app.models.clinical import (
+from app.core.base import Base
+from app.models.clinical import (
     Allergy,
     Condition,
     Encounter,
@@ -14,9 +14,9 @@ from backend.app.models.clinical import (
     Procedure,
     VitalSign,
 )
-from backend.app.models.patient import ConcordPatient
-from backend.app.models.patient_source import PatientSource
-from backend.app.schemas.common_patient import (
+from app.models.patient import ConcordPatient
+from app.models.patient_source import PatientSource
+from app.schemas.common_patient import (
     Allergy as CommonAllergy,
     CommonPatient,
     Condition as CommonCondition,
@@ -26,7 +26,7 @@ from backend.app.schemas.common_patient import (
     Procedure as CommonProcedure,
     VitalSigns,
 )
-from backend.app.services.data_ingestion import (
+from app.services.data_ingestion import (
     load_hospital_a,
     load_hospital_b,
     normalize_hospital_a,
@@ -34,11 +34,11 @@ from backend.app.services.data_ingestion import (
     validate_hospital_a_records,
     validate_hospital_b_records,
 )
-from backend.app.services.identity_resolution import (
+from app.services.identity_resolution import (
     apply_reviewed_identity_decision,
 )
-from backend.app.services.patient_ingestion import ingest_source_patients
-from backend.app.services.patient_mapper import source_patient_to_common_patient
+from app.services.patient_ingestion import ingest_source_patients
+from app.services.patient_mapper import db_patient_to_common_patient
 
 
 @pytest.fixture
@@ -162,10 +162,7 @@ def test_only_human_approved_cross_hospital_match_merges_identities(db):
     original_a_concord_id = source_a.concord_patient_id
     original_b_concord_id = source_b.concord_patient_id
 
-    mapped = source_patient_to_common_patient(
-        source_b,
-        db.get(ConcordPatient, original_b_concord_id),
-    )
+    mapped = db_patient_to_common_patient(db, source_b)
     assert mapped.source_patient_id == "B-900"
     assert mapped.first_name == "Asha"
 

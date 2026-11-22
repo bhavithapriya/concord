@@ -77,3 +77,29 @@ def create_bundle(bundle: dict) -> dict:
         )
 
     return response.json()
+
+def get_resource_count(resource_type: str) -> int:
+    """
+    Retrieve the total number of a specific FHIR resource
+    stored in the HAPI FHIR server.
+    """
+
+    response = requests.get(
+        f"{HAPI_FHIR_BASE_URL}/{resource_type}",
+        params={"_summary": "count"},
+        headers={
+            "Accept": "application/fhir+json",
+        },
+        timeout=15,
+    )
+
+    response.raise_for_status()
+
+    bundle = response.json()
+
+    if bundle.get("resourceType") != "Bundle":
+        raise RuntimeError(
+            f"Unexpected HAPI response for {resource_type}"
+        )
+
+    return int(bundle.get("total", 0))

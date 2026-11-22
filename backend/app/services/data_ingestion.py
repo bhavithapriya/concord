@@ -1,13 +1,17 @@
+import logging
+import math
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 from pydantic import ValidationError
 
-from backend.app.schemas.common_patient import CommonPatient
+from app.schemas.common_patient import CommonPatient
 
 
 DATA_DIR = Path(__file__).resolve().parents[3] / "data"
+logger = logging.getLogger(__name__)
 
 
 def load_hospital_a() -> pd.DataFrame:
@@ -45,6 +49,8 @@ def clean_string(value: Any) -> str | None:
     Pandas NaN/None values become None.
     Numeric values are converted to strings.
     """
+    if value is None or not pd.api.types.is_scalar(value):
+        return None
     if pd.isna(value):
         return None
 
@@ -56,17 +62,25 @@ def clean_string(value: Any) -> str | None:
 
 def clean_date(value: Any):
     """
-    Convert date values into Python date objects.
-    Supports DD/MM/YYYY, DD-Mon-YYYY, and ISO (YYYY-MM-DD) formats.
+    Convert supported source dates into Python date objects.
     """
-    if pd.isna(value):
+    if value is None or (
+        pd.api.types.is_scalar(value) and pd.isna(value)
+    ):
         return None
+    if not pd.api.types.is_scalar(value):
+        return None
+
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
 
     str_val = str(value).strip()
     if not str_val:
         return None
 
-    for fmt in ("%d/%m/%Y", "%d-%b-%Y", "%Y-%m-%d"):
+    for fmt in ("%d/%m/%Y", "%d-%b-%Y", "%d-%B-%Y", "%Y-%m-%d"):
         try:
             return pd.to_datetime(str_val, format=fmt).date()
         except (ValueError, TypeError):
@@ -83,13 +97,16 @@ def clean_float(value: Any) -> float | None:
     """
     Convert numeric source values into float.
     """
-    if pd.isna(value):
+    if value is None or (
+        pd.api.types.is_scalar(value) and pd.isna(value)
+    ):
         return None
 
     try:
-        return float(value)
+        converted = float(value)
     except (TypeError, ValueError):
         return None
+    return converted if math.isfinite(converted) else None
 
 
 def normalize_hospital_a(df: pd.DataFrame) -> list[dict[str, Any]]:
@@ -287,7 +304,7 @@ def validate_hospital_a_records(
 
     validated_records = []
 
-    for record in records:
+    for index, record in enumerate(records, start=1):
         try:
             validated_record = CommonPatient.model_validate(record)
             validated_records.append(validated_record)
@@ -432,8 +449,14 @@ def normalize_hospital_b(
                     "weight": clean_float(
                         item.get("weightKg")
                     ),
+                    "weight_unit": (
+                        "kg" if clean_float(item.get("weightKg")) is not None else None
+                    ),
                     "height": clean_float(
                         item.get("heightCm")
+                    ),
+                    "height_unit": (
+                        "cm" if clean_float(item.get("heightCm")) is not None else None
                     ),
                     "vital_date": clean_date(
                         item.get("date")
@@ -551,7 +574,7 @@ def validate_hospital_b_records(
 
     validated_records = []
 
-    for record in records:
+    for index, record in enumerate(records, start=1):
         try:
             validated_record = CommonPatient.model_validate(record)
             validated_records.append(validated_record)

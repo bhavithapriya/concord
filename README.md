@@ -61,6 +61,17 @@ Run the database migrations:
 alembic upgrade head
 ```
 
+Configure the required signing key and create an administrator account:
+
+```powershell
+$env:JWT_SECRET_KEY = python -c "import secrets; print(secrets.token_urlsafe(32))"
+python scripts/create_admin.py
+```
+
+Keep the generated key in the current PowerShell session or a protected
+secrets store; do not commit it. The admin script prompts for the account
+email and password.
+
 To stop the services:
 
 ```powershell
@@ -76,7 +87,8 @@ Use a secure password and a protected secrets store for any shared environment.
 With `DATABASE_URL` set and migrations applied:
 
 ```powershell
-uvicorn backend.app.main:app --reload
+Set-Location backend
+uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 The API health route is `/api/v1/health`; interactive API documentation is at
@@ -84,27 +96,21 @@ The API health route is `/api/v1/health`; interactive API documentation is at
 
 ## Data ingestion and tests
 
-With the API running, ingest the bundled source datasets:
+The authenticated upload API accepts Hospital A CSV and Hospital B JSON files.
+See [docs/data-ingestion.md](docs/data-ingestion.md) for request formats and
+validation behavior. Source system and source patient IDs are mapped
+idempotently, and clinical data is persisted alongside those mappings.
 
-```powershell
-Invoke-RestMethod -Method Post http://localhost:8000/api/v1/ingestion/hospital-a
-Invoke-RestMethod -Method Post http://localhost:8000/api/v1/ingestion/hospital-b
-```
-
-Each response includes the generated `source_record_id`, its current
-`concord_patient_id`, source system, and source patient ID. Imports are
-idempotent: importing the same source system and source patient ID again returns
-the existing mapping and does not duplicate clinical records.
 Missing Hospital A birth dates are preserved as unknown, not replaced with
 invented values.
 
-To compare records, submit their source record IDs to
-`POST /api/v1/matching/run`. The matching result is a candidate only. Submit the
-human decision to
+To compare records, submit their source record IDs to `POST
+/api/v1/matching/run`. Matching is protected by authentication and produces a
+candidate only. Submit the human decision to
 `POST /api/v1/reviews/{match_result_id}/decision`. Only an approved `MATCH`
 links the source records to the first source's Concord patient and moves the
-other source's clinical records to that canonical patient. `NO_MATCH` and
-`REVIEW` keep their identities separate.
+other source's clinical records to that canonical patient. `NO_MATCH` keeps
+their identities separate.
 
 Run the offline unit and integration workflow tests:
 
@@ -121,8 +127,8 @@ $env:HAPI_REQUIRED = "1"
 python -m pytest tests -m integration -q
 ```
 
-Set `HAPI_FHIR_BASE_URL` when the HAPI server is running at a different address.
-For example, `http://localhost:8080/fhir`.
+Set `HAPI_FHIR_BASE_URL` when HAPI runs at a different address, for example
+`http://localhost:8080/fhir`.
 
 Hospital A (CSV) and Hospital B (JSON) synthetic datasets can be normalized and
 validated through the service functions exercised by `tests/test_data_ingestion.py`
@@ -138,6 +144,7 @@ npm run dev
 
 ## Environment and secrets
 
-The application reads `DATABASE_URL` and optional LLM provider keys from the
-process environment or a local `.env` file. Never commit `.env` files, API keys,
-or real patient data. Offline integration tests do not require provider keys.
+The application reads `DATABASE_URL`, `JWT_SECRET_KEY`, and optional LLM
+provider keys from the process environment or a local `.env` file. Never commit
+`.env` files, API keys, signing keys, or real patient data. Offline integration
+tests use a test-only signing key and do not require provider keys.

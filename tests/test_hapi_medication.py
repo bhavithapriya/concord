@@ -1,7 +1,7 @@
 from datetime import date
 import pytest
 
-from backend.app.schemas.common_patient import (
+from app.schemas.common_patient import (
     CommonPatient,
     Medication,
 )

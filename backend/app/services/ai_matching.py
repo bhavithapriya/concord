@@ -1,6 +1,6 @@
 from typing import Any
 
-from backend.app.schemas.common_patient import CommonPatient
+from app.schemas.common_patient import CommonPatient
 
 
 def run_patient_matching(
@@ -32,4 +32,8 @@ def run_patient_matching(
         "evidence": result["evidence"],
         "match_result": result["match_result"],
         "confidence": result["confidence"],
+        "llm_reason": result.get("llm_reason", ""),
+        "final_decision": result["final_decision"],
+        "awaiting_human_review": result["awaiting_human_review"],
+        "review_status": result["review_status"],
     }

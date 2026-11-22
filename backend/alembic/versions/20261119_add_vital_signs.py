@@ -27,7 +27,9 @@ def upgrade() -> None:
         sa.Column("respiratory_rate", sa.Float(), nullable=True),
         sa.Column("spo2", sa.Float(), nullable=True),
         sa.Column("weight", sa.Float(), nullable=True),
+        sa.Column("weight_unit", sa.String(length=20), nullable=True),
         sa.Column("height", sa.Float(), nullable=True),
+        sa.Column("height_unit", sa.String(length=20), nullable=True),
         sa.Column("vital_date", sa.Date(), nullable=True),
         sa.ForeignKeyConstraint(
             ["concord_patient_id"],

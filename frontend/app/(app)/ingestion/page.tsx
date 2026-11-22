@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
 import { Status } from "@/components/ui/Status";
+import { api } from "@/lib/api";
 import { saveBlob, saveCsv } from "@/lib/download";
 import { FIELDS, OUT_HEAD, fhirBundle, guessMap, mapped, maskCell, outRows, parseFile, profile, runDataset, sampleRows, type Dataset, type FieldKey, type Row } from "@/lib/ingest";
 import { useStore } from "@/lib/store";
@@ -16,12 +17,19 @@ let seq = 0;
 export default function IngestionPage() {
   const { addDataset, patchDataset, removeDataset, datasets } = useWork();
   const { revealed, stepUp, addAudit, notify } = useStore();
-  const [hospital, setHospital] = useState("Hospital A"), [err, setErr] = useState(""), [reading, setReading] = useState(false), [over, setOver] = useState(false);
+  const [hospital, setHospital] = useState("Hospital A"), [err, setErr] = useState(""), [processError, setProcessError] = useState(""), [reading, setReading] = useState(false), [over, setOver] = useState(false);
   const [sel, setSel] = useState<string | null>(null), [step, setStep] = useState(0), [busy, setBusy] = useState(false), [pr, setPr] = useState(0), [ask, setAsk] = useState<string | null>(null);
   const timer = useRef<ReturnType<typeof setInterval>>();
+  const uploads = useRef<Map<string, File>>(new Map());
   useEffect(() => () => clearInterval(timer.current), []);
   const d = datasets.find((x) => x.id === sel) ?? null;
   useEffect(() => { if (sel && !datasets.some((x) => x.id === sel)) setSel(null); }, [datasets, sel]);
+  useEffect(() => {
+    const activeIds = new Set(datasets.map((dataset) => dataset.id));
+    for (const id of uploads.current.keys()) {
+      if (!activeIds.has(id)) uploads.current.delete(id);
+    }
+  }, [datasets]);
 
   const make = (name: string, rows: Row[], format: Dataset["format"], size: number): Dataset => {
     const cols = [...new Set(rows.slice(0, 200).flatMap((r) => Object.keys(r)))];
@@ -29,19 +37,35 @@ export default function IngestionPage() {
   };
   const pick = async (f?: File) => {
     if (!f) return; setErr(""); setReading(true);
-    try { const { rows, format } = await parseFile(f); if (!rows.length) throw new Error("The file has no data rows."); const ds = make(f.name, rows, format, f.size); addDataset(ds); setSel(ds.id); setStep(0); }
+    try { const { rows, format } = await parseFile(f); if (!rows.length) throw new Error("The file has no data rows."); const ds = make(f.name, rows, format, f.size); uploads.current.set(ds.id, f); addDataset(ds); setSel(ds.id); setStep(0); setProcessError(""); }
     catch (e) { setErr(e instanceof Error ? e.message : "Could not read this file."); } finally { setReading(false); }
   };
-  const sample = () => { setErr(""); const ds = make("sample_hospital_a_adt.csv", sampleRows(), "CSV", 0); addDataset(ds); setSel(ds.id); setStep(0); };
-  const open = (x: Dataset) => { setSel(x.id); setStep(x.status === "Processed" ? 4 : 0); };
-  const start = () => { if (!d) return; setBusy(true); setPr(0); clearInterval(timer.current); const id = d.id; let p = 0;
-    timer.current = setInterval(() => { p += 25; setPr(p); if (p >= 100) { clearInterval(timer.current); setBusy(false); const cur = datasets.find((z) => z.id === id); if (cur) { patchDataset(id, { status: "Processed", result: runDataset(cur) }); addAudit("Dataset processed", cur.name, "Transformation"); } } }, 500); };
-  const remap = (k: FieldKey, v: string) => d && patchDataset(d.id, { map: { ...d.map, [k]: v }, status: "Uploaded", result: undefined });
+  const sample = () => { setErr(""); const ds = make("sample_hospital_a_adt.csv", sampleRows(), "CSV", 0); addDataset(ds); setSel(ds.id); setStep(0); setProcessError(""); };
+  const open = (x: Dataset) => { setSel(x.id); setStep(x.status === "Processed" ? 4 : 0); setProcessError(""); };
+  const start = async () => {
+    if (!d) return;
+    const file = uploads.current.get(d.id);
+    if (!file) { setProcessError("Sample data is a browser-only preview. Upload a Hospital A CSV or Hospital B JSON file to persist records."); return; }
+    setProcessError(""); setBusy(true); setPr(0); clearInterval(timer.current);
+    let progress = 0;
+    timer.current = setInterval(() => { progress = Math.min(progress + 10, 90); setPr(progress); }, 500);
+    try {
+      const backendResult = await api.ingestDataset(file, d.hospital);
+      clearInterval(timer.current); setPr(100);
+      patchDataset(d.id, { status: "Processed", backendResult, result: runDataset(d) });
+      addAudit("Dataset ingested", `${d.hospital}: ${backendResult.processed_records} accepted, ${backendResult.rejected_records} rejected`, "Transformation");
+    } catch (e) {
+      setProcessError(e instanceof Error ? e.message : "Backend ingestion failed.");
+    } finally {
+      clearInterval(timer.current); setBusy(false);
+    }
+  };
+  const remap = (k: FieldKey, v: string) => d && patchDataset(d.id, { map: { ...d.map, [k]: v }, status: "Uploaded", result: undefined, backendResult: undefined });
   const prof = useMemo(() => (d ? d.profile ?? profile(d) : null), [d]);
   const dl = (kind: "csv" | "xlsx" | "json" | "fhir" | "issues") => {
     if (!d?.result) return; const r = d.result, base = d.name.replace(/\.[^.]+$/, "");
     stepUp("download patient data", async () => {
-      addAudit("Dataset exported", `${d.name} (${kind})`, "Access");
+      addAudit("Dataset exported", `${d.hospital} (${kind})`, "Access");
       if (kind === "csv") saveCsv(`${base}_normalized.csv`, OUT_HEAD, outRows(r));
       else if (kind === "json") saveBlob(`${base}_normalized.json`, JSON.stringify(r.ok, null, 2), "application/json");
       else if (kind === "fhir") saveBlob(`${base}_fhir_patients.json`, JSON.stringify(fhirBundle(r), null, 2), "application/fhir+json");
@@ -61,18 +85,24 @@ export default function IngestionPage() {
           <td className="td">{x.issues.length ? x.issues.map((i) => <div key={i} className="mb-1"><Status tone="warn">{i}</Status></div>) : "None found"}</td></tr>)}</tbody></table></div>
       {prof.more > 0 && <p className="p-3 text-xs text-mute">{prof.more} more columns not profiled.</p>}
       <div className="flex items-center gap-3 border-t border-line p-3"><button className="btn" onClick={() => saveCsv(`${d.name.replace(/\.[^.]+$/, "")}_profile.csv`, ["column", "type", "missing", "missing_pct", "distinct", "issues"], prof.cols.map((x) => [x.col, x.type, x.missing, x.pct, x.distinct, x.issues.join("; ")]))}>Download profile (CSV)</button><span className="text-xs text-mute">Missing values include empty, N/A, null, none and similar.</span></div></>; }
-    if (step === 2) return <><div className="bg-infobg p-3 text-info">Match your columns to CONCORD fields. Guesses are made from column names.</div><table className="w-full text-[13px]"><thead><tr><th className="th">CONCORD field</th><th className="th">Source column</th><th className="th">Example</th></tr></thead><tbody>{FIELDS.map((f) => <tr key={f.key}><td className="td">{f.label}{f.required ? " (required)" : ""}</td><td className="td"><select className="rounded border border-line bg-surf px-2 py-1" aria-label={`Source column for ${f.label}`} value={d.map[f.key]} onChange={(e) => remap(f.key, e.target.value)}><option value="">Not mapped</option>{d.cols.map((c) => <option key={c}>{c}</option>)}</select></td><td className="td">{d.map[f.key] ? maskCell(d.map[f.key], d.rows[0]?.[d.map[f.key]] ?? "", revealed) : ""}</td></tr>)}</tbody></table></>;
+    if (step === 2) return <><div className="bg-infobg p-3 text-info">Map columns for browser-side validation and exports. Server ingestion uses the existing Hospital A CSV or Hospital B JSON field format.</div><table className="w-full text-[13px]"><thead><tr><th className="th">CONCORD field</th><th className="th">Source column</th><th className="th">Example</th></tr></thead><tbody>{FIELDS.map((f) => <tr key={f.key}><td className="td">{f.label}{f.required ? " (required)" : ""}</td><td className="td"><select className="rounded border border-line bg-surf px-2 py-1" aria-label={`Source column for ${f.label}`} value={d.map[f.key]} onChange={(e) => remap(f.key, e.target.value)}><option value="">Not mapped</option>{d.cols.map((c) => <option key={c}>{c}</option>)}</select></td><td className="td">{d.map[f.key] ? maskCell(d.map[f.key], d.rows[0]?.[d.map[f.key]] ?? "", revealed) : ""}</td></tr>)}</tbody></table></>;
     if (step === 3) { if (!mapped(d)) return <div role="alert" className="bg-errbg p-3 text-err">Map Source ID, Name and Date of birth in the previous step first.</div>; const R = runDataset(d);
       return <><dl className="flex flex-wrap gap-6 border-b border-line p-3.5">{[[R.ok.length - R.warn.length, "Valid", "ok"], [R.warn.length, "Warning", "warn"], [R.bad.length, "Invalid", "err"]].map(([n, l, t]) => <div key={String(l)}><dd className="text-xl font-semibold">{n}</dd><dt><Status tone={t as "ok" | "warn" | "err"}>{l}</Status></dt></div>)}</dl>
         <ul className="divide-y divide-line">{R.bad.slice(0, 8).map((x) => <li key={x.rec} className="flex gap-3 px-4 py-3"><Status tone="err">Invalid</Status><div>Record {x.rec}: {x.msg}<div className="text-xs text-mute">Excluded from the output. Listed in the issues report.</div></div></li>)}{R.warn.slice(0, 4).map((x) => <li key={`w${x.rec}`} className="flex gap-3 px-4 py-3"><Status tone="warn">Warning</Status><div>Record {x.rec}: {x.msg}<div className="text-xs text-mute">Kept in the output.</div></div></li>)}{R.bad.length + R.warn.length === 0 && <li className="px-4 py-3">No issues found.</li>}</ul>{R.bad.length > 8 && <p className="p-3 text-xs text-mute">{R.bad.length - 8} more invalid records not shown.</p>}</>; }
-    if (d.status === "Processed" && d.result) { const r = d.result; return <><div role="status" className="p-8 text-center"><Status tone="ok">Completed</Status><h3 className="mt-3 text-base font-semibold">Processing completed.</h3><p className="text-mute">{r.ok.length} records normalized · {r.bad.length} excluded · {r.warn.length} warnings. The output stays in this browser tab.</p></div>
-      <div className="flex flex-wrap items-center gap-2 border-t border-line p-3.5"><b className="mr-2">Download</b><button className="btn btn-primary" onClick={() => dl("csv")}>CSV</button><button className="btn" onClick={() => dl("xlsx")}>Excel</button><button className="btn" onClick={() => dl("json")}>JSON</button><button className="btn" onClick={() => dl("fhir")}>FHIR Patient bundle</button>{r.bad.length > 0 && <button className="btn" onClick={() => dl("issues")}>Issues report (CSV)</button>}</div></>; }
-    if (busy) return <div role="status" className="p-8 text-center"><h3 className="text-base font-semibold">Processing {d.name}</h3><div role="progressbar" aria-label="Processing progress" aria-valuenow={pr} aria-valuemin={0} aria-valuemax={100} className="mx-auto my-3 h-2 max-w-sm rounded bg-line"><i className="block h-full rounded bg-action transition-[width]" style={{ width: `${pr}%` }} /></div><p>{pr}%</p></div>;
-    return mapped(d) ? <div className="p-8 text-center"><h3 className="text-base font-semibold">Ready to process.</h3><p className="mb-3 text-mute">{d.rows.length.toLocaleString()} records will be normalized. Invalid records are excluded and listed in an issues report.</p><button className="btn btn-primary" onClick={start}>Start processing</button></div> : <div role="alert" className="bg-errbg p-3 text-err">Map Source ID, Name and Date of birth before processing.</div>;
+    if (d.status === "Processed" && d.backendResult) {
+      const response = d.backendResult, r = d.result;
+      return <><div role="status" className="p-6 text-center"><Status tone={response.rejected_records ? "warn" : "ok"}>Backend ingestion complete</Status><h3 className="mt-3 text-base font-semibold">Database processing results</h3><p className="text-mute">{response.processed_records} accepted · {response.rejected_records} rejected · {response.total_records_received} patient records from {response.source_rows_received} source rows.</p></div>
+        <div className="border-t border-line p-3"><h3 className="mb-2 font-semibold">Generated source mappings</h3><div className="overflow-x-auto"><table className="w-full text-[13px]"><thead><tr>{["Source patient ID", "Concord patient ID", "Source record ID"].map((x) => <th key={x} className="th">{x}</th>)}</tr></thead><tbody>{response.records.slice(0, 20).map((x) => <tr key={x.source_record_id}><td className="td">{x.source_patient_id}</td><td className="td">{x.concord_patient_id}</td><td className="td break-all">{x.source_record_id}</td></tr>)}</tbody></table></div>{response.records.length > 20 && <p className="mt-2 text-xs text-mute">{response.records.length - 20} more mappings are available in the API response.</p>}</div>
+        {(response.errors.length > 0 || response.validation_warnings.length > 0) && <div className="border-t border-line p-3"><h3 className="mb-2 font-semibold">Validation issues</h3><ul className="space-y-2">{[...response.errors, ...response.validation_warnings].slice(0, 20).map((issue, i) => <li key={`${issue.record_number}-${issue.field}-${i}`} className="text-sm"><Status tone={i < response.errors.length ? "err" : "warn"}>{i < response.errors.length ? "Error" : "Warning"}</Status> Record {issue.record_number} · {issue.field}: {issue.message}</li>)}</ul></div>}
+        <p className="border-t border-line p-3 text-xs text-mute">Downloads below are browser-side preview/export data; only the backend results above confirm database ingestion.</p>
+        {r && <div className="flex flex-wrap items-center gap-2 border-t border-line p-3.5"><b className="mr-2">Preview exports</b><button className="btn btn-primary" onClick={() => dl("csv")}>CSV</button><button className="btn" onClick={() => dl("xlsx")}>Excel</button><button className="btn" onClick={() => dl("json")}>JSON</button><button className="btn" onClick={() => dl("fhir")}>FHIR Patient bundle</button>{r.bad.length > 0 && <button className="btn" onClick={() => dl("issues")}>Issues report (CSV)</button>}</div>}</>;
+    }
+    if (busy) return <div role="status" className="p-8 text-center"><h3 className="text-base font-semibold">Uploading {d.name} to the backend</h3><div role="progressbar" aria-label="Backend ingestion progress" aria-valuenow={pr} aria-valuemin={0} aria-valuemax={100} className="mx-auto my-3 h-2 max-w-sm rounded bg-line"><i className="block h-full rounded bg-action transition-[width]" style={{ width: `${pr}%` }} /></div><p>{pr}%</p></div>;
+    return <div className="p-8 text-center">{processError && <p role="alert" className="mb-3 bg-errbg p-3 text-err">{processError}</p>}{mapped(d) ? <><h3 className="text-base font-semibold">Ready to upload.</h3><p className="mb-3 text-mute">The original file will be sent to FastAPI for validation, normalization and database persistence.</p><button className="btn btn-primary" onClick={start}>Upload and ingest</button></> : <div role="alert" className="bg-errbg p-3 text-err">Map Source ID, Name and Date of birth before processing.</div>}</div>;
   };
   return (
     <>
-      <PageHeader title="Data Ingestion" description="Bring hospital data into CONCORD. CSV, Excel (.xlsx) and JSON are supported." />
+      <PageHeader title="Data Ingestion" description="Preview CSV, Excel (.xlsx) and JSON files. Persisted ingestion currently supports Hospital A CSV and Hospital B JSON." />
       <section className="panel mb-4">
         <div className="flex items-center justify-between border-b border-line p-3.5"><h2 className="font-semibold">Add a dataset</h2><label className="flex items-center gap-2 text-xs text-mute">Hospital source<select className="rounded border border-line bg-surf px-2 py-1 text-sm text-ink" value={hospital} onChange={(e) => setHospital(e.target.value)}>{["Hospital A", "Hospital B", "Hospital C"].map((h) => <option key={h}>{h}</option>)}</select></label></div>
         {err && <div role="alert" className="bg-errbg p-3 text-err">{err}</div>}

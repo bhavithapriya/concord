@@ -1,11 +1,11 @@
 import pytest
 
-from backend.app.services.data_ingestion import (
+from app.services.data_ingestion import (
     load_hospital_b,
     normalize_hospital_b,
     validate_hospital_a_records,
 )
-from backend.app.schemas.common_patient import (
+from app.schemas.common_patient import (
     Allergy,
     CommonPatient,
     Condition,

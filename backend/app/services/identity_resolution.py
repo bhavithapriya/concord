@@ -2,7 +2,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from backend.app.models.clinical import (
+from app.models.clinical import (
     Allergy,
     Condition,
     Encounter,
@@ -11,8 +11,8 @@ from backend.app.models.clinical import (
     Procedure,
     VitalSign,
 )
-from backend.app.models.patient import ConcordPatient
-from backend.app.models.patient_source import PatientSource
+from app.models.patient import ConcordPatient
+from app.models.patient_source import PatientSource
 
 
 CLINICAL_MODELS = (

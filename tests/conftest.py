@@ -5,6 +5,12 @@ import requests
 
 from fhir.hapi_client import HAPI_FHIR_BASE_URL
 
+os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///:memory:")
+os.environ.setdefault(
+    "JWT_SECRET_KEY",
+    "test-only-secret-key-never-use-outside-tests",
+)
+
 
 @pytest.fixture(autouse=True)
 def require_hapi_for_integration(request):

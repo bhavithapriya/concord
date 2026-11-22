@@ -3,10 +3,10 @@ from uuid import uuid4
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from backend.app.models.patient import ConcordPatient
-from backend.app.models.patient_source import PatientSource
-from backend.app.schemas.common_patient import CommonPatient
-from backend.app.services.clinical_repository import save_clinical_records
+from app.models.patient import ConcordPatient
+from app.models.patient_source import PatientSource
+from app.schemas.common_patient import CommonPatient
+from app.services.clinical_repository import save_clinical_records
 
 
 def ingest_source_patients(

@@ -6,11 +6,11 @@ def decision_node(state):
         decision = "REVIEW"
         confidence = 0.0
 
-    print("Match Result:", decision)
-    print("Confidence:", confidence)
-
     return {
         **state,
         "match_result": decision,
-        "confidence": confidence
+        "confidence": confidence,
+        "final_decision": decision if decision != "REVIEW" else None,
+        "awaiting_human_review": False,
+        "review_status": "NOT_REQUIRED" if decision != "REVIEW" else "PENDING",
     }

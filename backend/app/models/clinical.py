@@ -5,7 +5,7 @@ from sqlalchemy import Date, Float, ForeignKey, String, Text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from backend.app.core.base import Base
+from app.core.base import Base
 
 
 class Encounter(Base):
@@ -207,7 +207,9 @@ class VitalSign(Base):
     respiratory_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
     spo2: Mapped[float | None] = mapped_column(Float, nullable=True)
     weight: Mapped[float | None] = mapped_column(Float, nullable=True)
+    weight_unit: Mapped[str | None] = mapped_column(String(20), nullable=True)
     height: Mapped[float | None] = mapped_column(Float, nullable=True)
+    height_unit: Mapped[str | None] = mapped_column(String(20), nullable=True)
 
     vital_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
