@@ -1,5 +1,7 @@
 from datetime import date
 
+import pytest
+
 from app.schemas.common_patient import (
     CommonPatient,
     Condition,
@@ -109,3 +111,27 @@ def test_invalid_fhir_resource():
 
     assert is_valid is False
     assert "Patient name is required" in errors
+
+
+@pytest.mark.parametrize(
+    "resource_type",
+    [
+        "DiagnosticReport",
+        "CarePlan",
+        "Immunization",
+        "Device",
+        "DocumentReference",
+    ],
+)
+def test_unsupported_resource_types_are_rejected(resource_type):
+    is_valid, errors = validate_fhir_resource(
+        {
+            "resourceType": resource_type,
+            "id": "unsupported-resource",
+        }
+    )
+
+    assert is_valid is False
+    assert errors == [
+        f"Unsupported FHIR resource type: {resource_type}"
+    ]

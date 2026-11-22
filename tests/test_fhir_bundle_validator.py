@@ -103,3 +103,25 @@ def test_validate_fhir_bundle():
     assert bundle["resourceType"] == "Bundle"
     assert bundle["type"] == "collection"
     assert len(bundle["entry"]) == 7
+
+
+def test_bundle_rejects_unsupported_resource_type():
+    bundle = {
+        "resourceType": "Bundle",
+        "type": "collection",
+        "entry": [
+            {
+                "resource": {
+                    "resourceType": "DiagnosticReport",
+                    "id": "unsupported-report",
+                }
+            }
+        ],
+    }
+
+    is_valid, errors = validate_fhir_bundle(bundle)
+
+    assert is_valid is False
+    assert errors == [
+        "Entry 0: Unsupported FHIR resource type: DiagnosticReport"
+    ]
