@@ -8,8 +8,8 @@ import os
 
 from dotenv import load_dotenv
 
-from backend.app.core.base import Base
-from app.models import ConcordPatient, PatientSource
+from app.core.base import Base
+import app.models
 
 load_dotenv()
 
