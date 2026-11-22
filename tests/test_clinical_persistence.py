@@ -13,6 +13,7 @@ from app.models.clinical import (
     Medication,
     Observation,
     Procedure,
+    VitalSign,
 )
 from app.models.patient import ConcordPatient
 from app.schemas.common_patient import CommonPatient
@@ -33,6 +34,7 @@ def db():
         Condition.__table__,
         Medication.__table__,
         Observation.__table__,
+        VitalSign.__table__,
         Procedure.__table__,
         Allergy.__table__,
     ]
@@ -106,26 +108,25 @@ def test_persists_multiple_clinical_resources_and_vitals(db: Session):
         "encounters": 2,
         "conditions": 2,
         "medications": 2,
-        "observations": 5,
+        "observations": 2,
         "procedures": 2,
         "allergies": 2,
-        "vital_signs": 3,
+        "vital_signs": 1,
     }
     for model, count in (
         (Encounter, 2),
         (Condition, 2),
         (Medication, 2),
-        (Observation, 5),
+        (Observation, 2),
+        (VitalSign, 1),
         (Procedure, 2),
         (Allergy, 2),
     ):
         assert db.scalar(select(func.count()).select_from(model)) == count
 
-    systolic = db.scalar(
-        select(Observation).where(Observation.test == "Blood pressure systolic")
-    )
-    assert systolic.value == 120
-    assert systolic.unit == "mmHg"
+    vital = db.scalar(select(VitalSign))
+    assert vital.blood_pressure == "120/80"
+    assert vital.heart_rate == 70
 
 
 def test_skips_empty_and_rejects_clinical_records_missing_required_fields(db: Session):
@@ -146,14 +147,15 @@ def test_skips_empty_and_rejects_clinical_records_missing_required_fields(db: Se
     result = save_clinical_records(db, common, patient.concord_patient_id)
     db.flush()
 
-    assert result.saved["encounters"] == 0
+    assert result.saved["encounters"] == 1
     assert result.saved["conditions"] == 0
     assert result.saved["medications"] == 0
     assert result.saved["observations"] == 0
     assert result.saved["procedures"] == 0
     assert result.saved["allergies"] == 0
-    assert len(result.rejected) == 6
-    assert db.scalar(select(func.count()).select_from(Encounter)) == 0
+    assert result.saved["vital_signs"] == 1
+    assert len(result.rejected) == 5
+    assert db.scalar(select(func.count()).select_from(Encounter)) == 1
 
 
 def test_repository_does_not_commit_and_empty_lists_are_safe(db: Session):

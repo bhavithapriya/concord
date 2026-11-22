@@ -9,6 +9,7 @@ from app.models.clinical import (
     Condition,
     Medication,
     Observation,
+    VitalSign,
     Procedure,
     Allergy,
 )
@@ -24,6 +25,7 @@ __all__ = [
     "Condition",
     "Medication",
     "Observation",
+    "VitalSign",
     "Procedure",
     "Allergy",
 ]

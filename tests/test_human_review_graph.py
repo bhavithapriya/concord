@@ -3,8 +3,8 @@ from datetime import date
 import pytest
 
 from ai.llm.ling import LingLLM
-from backend.app.schemas.common_patient import CommonPatient
-from backend.app.services.ai_matching import run_patient_matching
+from app.schemas.common_patient import CommonPatient
+from app.services.ai_matching import run_patient_matching
 
 
 @pytest.mark.parametrize(

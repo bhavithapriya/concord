@@ -6,6 +6,22 @@ def common_patient_to_fhir_procedures(
 ) -> list[dict]:
 
     procedures = []
+    patient_id = patient.concord_patient_id or patient.source_patient_id
+
+    status_mapping = {
+        "preparation": "preparation",
+        "in-progress": "in-progress",
+        "not-done": "not-done",
+        "on-hold": "on-hold",
+        "stopped": "stopped",
+        "completed": "completed",
+        "complete": "completed",
+        "finished": "completed",
+        "entered-in-error": "entered-in-error",
+        "unknown": "unknown",
+        "cancelled": "not-done",
+        "canceled": "not-done",
+    }
 
     for index, procedure in enumerate(patient.procedures, start=1):
 
@@ -14,13 +30,13 @@ def common_patient_to_fhir_procedures(
 
         fhir_procedure = {
             "resourceType": "Procedure",
-            "id": f"{patient.concord_patient_id}-procedure-{index}",
-            "status": procedure.status or "completed",
+            "id": f"{patient_id}-procedure-{index}",
+            "status": status_mapping.get(
+                (procedure.status or "").strip().lower(),
+                "unknown",
+            ),
             "subject": {
-                "reference": (
-                    f"Patient/"
-                    f"{patient.concord_patient_id or patient.source_patient_id}"
-                )
+                "reference": f"Patient/{patient_id}"
             },
             "code": {
                 "text": procedure.procedure,

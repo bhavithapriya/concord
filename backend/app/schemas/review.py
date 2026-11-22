@@ -11,6 +11,18 @@ class ReviewRequest(BaseModel):
     correction: str | None = None
     reviewer: str | None = None
 
+    @field_validator("human_decision", mode="before")
+    @classmethod
+    def normalize_human_decision(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        decision = value.strip().upper().replace("-", "_").replace(" ", "_")
+        if decision in {"NON_MATCH", "NOT_MATCH"}:
+            decision = "NO_MATCH"
+        if decision not in {"MATCH", "NO_MATCH"}:
+            raise ValueError("human_decision must be MATCH or NO_MATCH")
+        return decision
+
 
 class ReviewResponse(BaseModel):
     review_id: UUID
@@ -20,6 +32,7 @@ class ReviewResponse(BaseModel):
     correction: str | None = None
     final_decision: str
     reviewer: str | None = None
+    linked_concord_patient_id: UUID | None = None
     reviewed_at: datetime | None = None
 
 

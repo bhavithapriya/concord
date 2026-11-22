@@ -1,6 +1,6 @@
 from datetime import date
 
-from backend.app.schemas.common_patient import CommonPatient, Condition
+from app.schemas.common_patient import CommonPatient, Condition
 from fhir.condition_transformer import common_patient_to_fhir_conditions
 
 

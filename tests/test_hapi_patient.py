@@ -1,8 +1,11 @@
 from datetime import date
+import pytest
 
-from backend.app.schemas.common_patient import CommonPatient
+from app.schemas.common_patient import CommonPatient
 from fhir.patient_transformer import common_patient_to_fhir
 from fhir.hapi_client import create_patient, get_patient
+
+pytestmark = pytest.mark.integration
 
 
 def test_create_and_get_patient_in_hapi():

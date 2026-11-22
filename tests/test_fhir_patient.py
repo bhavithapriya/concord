@@ -1,6 +1,6 @@
 from datetime import date
 
-from backend.app.schemas.common_patient import CommonPatient
+from app.schemas.common_patient import CommonPatient
 from fhir.patient_transformer import common_patient_to_fhir
 from fhir.validator import validate_fhir_patient
 

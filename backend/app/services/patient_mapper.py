@@ -9,6 +9,7 @@ from app.models.clinical import (
     Condition as DBCondition,
     Medication as DBMedication,
     Observation as DBObservation,
+    VitalSign as DBVitalSign,
     Procedure as DBProcedure,
     Allergy as DBAllergy,
 )
@@ -18,6 +19,7 @@ from app.schemas.common_patient import (
     Condition,
     Medication,
     Observation,
+    VitalSigns,
     Procedure,
     Allergy,
 )
@@ -56,6 +58,10 @@ def db_patient_to_common_patient(
 
     observations = db.query(DBObservation).filter(
         DBObservation.concord_patient_id == patient_id
+    ).all()
+
+    vital_signs = db.query(DBVitalSign).filter(
+        DBVitalSign.concord_patient_id == patient_id
     ).all()
 
     procedures = db.query(DBProcedure).filter(
@@ -128,6 +134,22 @@ def db_patient_to_common_patient(
             for item in observations
         ],
 
+        vital_signs=[
+            VitalSigns(
+                blood_pressure=item.blood_pressure,
+                heart_rate=item.heart_rate,
+                temperature=item.temperature,
+                respiratory_rate=item.respiratory_rate,
+                spo2=item.spo2,
+                weight=item.weight,
+                weight_unit=item.weight_unit,
+                height=item.height,
+                height_unit=item.height_unit,
+                vital_date=item.vital_date,
+            )
+            for item in vital_signs
+        ],
+
         procedures=[
             Procedure(
                 procedure=item.procedure,
@@ -148,7 +170,4 @@ def db_patient_to_common_patient(
             for item in allergies
         ],
 
-        # Vital signs are currently persisted as Observation records.
-        # Preserve those observations without inventing groupings.
-        vital_signs=[],
     )

@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -20,6 +20,7 @@ from app.schemas.review import (
     ReviewRequest,
     ReviewResponse,
 )
+from app.services.identity_resolution import apply_reviewed_identity_decision
 
 
 router = APIRouter(
@@ -118,7 +119,7 @@ def submit_feedback(
         review_id=review_id,
         feedback_type=request.feedback_type,
         feedback_text=request.feedback_text,
-        created_at=datetime.utcnow(),
+        created_at=datetime.now(timezone.utc).replace(tzinfo=None),
     )
     db.add(feedback)
 
@@ -218,6 +219,31 @@ def submit_review(
         .filter(ReviewRecord.match_result_id == match_result_id)
         .first()
     )
+    if (
+        review is not None
+        and review.human_decision == "MATCH"
+        and request.human_decision != "MATCH"
+    ):
+        raise HTTPException(
+            status_code=409,
+            detail="An approved identity link cannot be reversed by changing the decision.",
+        )
+
+    linked_concord_patient_id = None
+    if request.human_decision == "MATCH":
+        try:
+            linked_concord_patient_id = apply_reviewed_identity_decision(
+                db,
+                match_result.source_a_record_id,
+                match_result.source_b_record_id,
+                request.human_decision,
+            )
+        except LookupError as exc:
+            db.rollback()
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            db.rollback()
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     if review is None:
         review = ReviewRecord(
@@ -232,7 +258,7 @@ def submit_review(
     review.correction = request.correction
     review.final_decision = request.human_decision
     review.reviewer = reviewer_identity
-    review.reviewed_at = datetime.utcnow()
+    review.reviewed_at = datetime.now(timezone.utc).replace(tzinfo=None)
     match_result.decision = request.human_decision
 
     try:
@@ -263,5 +289,6 @@ def submit_review(
         correction=review.correction,
         final_decision=review.final_decision,
         reviewer=review.reviewer,
+        linked_concord_patient_id=linked_concord_patient_id,
         reviewed_at=review.reviewed_at,
     )

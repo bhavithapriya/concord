@@ -1,4 +1,4 @@
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -51,15 +51,27 @@ def run_matching(
             detail="Patient B source record not found",
         )
 
+    if patient_a.source_system == patient_b.source_system:
+        raise HTTPException(
+            status_code=422,
+            detail="Matching requires records from different source systems",
+        )
+
+    if patient_a.concord_patient_id == patient_b.concord_patient_id:
+        raise HTTPException(
+            status_code=409,
+            detail="The source records are already linked to one Concord patient",
+        )
+
     # Convert database records into CommonPatient objects
     try:
         common_patient_a = db_patient_to_common_patient(db, patient_a)
         common_patient_b = db_patient_to_common_patient(db, patient_b)
     except LookupError as exc:
-     raise HTTPException(
-        status_code=404,
-        detail=str(exc),
-    ) from exc
+        raise HTTPException(
+            status_code=404,
+            detail=str(exc),
+        ) from exc
 
     # Run Concord AI matching workflow
     try:

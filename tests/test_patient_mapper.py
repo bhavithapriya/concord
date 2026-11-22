@@ -15,6 +15,7 @@ from app.models.clinical import (
     Observation,
     Procedure,
     Allergy,
+    VitalSign,
 )
 from app.services.patient_mapper import db_patient_to_common_patient
 
@@ -35,6 +36,7 @@ def db():
         Condition.__table__,
         Medication.__table__,
         Observation.__table__,
+        VitalSign.__table__,
         Procedure.__table__,
         Allergy.__table__,
     ]
@@ -133,6 +135,16 @@ def test_maps_all_clinical_resources(db):
             reference_range="90-120",
             observation_date=date(2026, 1, 10),
         ),
+        VitalSign(
+            concord_patient_id=patient_id,
+            blood_pressure="120/80",
+            heart_rate=72,
+            weight=68,
+            weight_unit="kg",
+            height=170,
+            height_unit="cm",
+            vital_date=date(2026, 1, 10),
+        ),
         Procedure(
             concord_patient_id=patient_id,
             procedure="ECG",
@@ -168,6 +180,10 @@ def test_maps_all_clinical_resources(db):
     assert len(result.observations) == 1
     assert result.observations[0].test == "Blood pressure systolic"
     assert result.observations[0].value == 120
+    assert len(result.vital_signs) == 1
+    assert result.vital_signs[0].blood_pressure == "120/80"
+    assert result.vital_signs[0].weight_unit == "kg"
+    assert result.vital_signs[0].height_unit == "cm"
 
     assert len(result.procedures) == 1
     assert result.procedures[0].procedure == "ECG"

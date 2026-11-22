@@ -48,18 +48,18 @@ class FakeSession:
         pass
 
 
-def create_source_record():
+def create_source_record(source_system="Hospital_A"):
     return PatientSource(
         source_record_id=uuid4(),
         concord_patient_id=uuid4(),
-        source_system="Hospital_A",
+        source_system=source_system,
         source_patient_id=f"PAT-{uuid4()}",
     )
 
 
 def test_matching_run_converts_patients_and_saves_result(monkeypatch):
     source_a = create_source_record()
-    source_b = create_source_record()
+    source_b = create_source_record("Hospital_B")
 
     db = FakeSession(source_a, source_b)
 
@@ -205,7 +205,7 @@ def test_matching_run_returns_404_when_patient_b_missing():
 
 def test_matching_run_returns_404_when_concord_patient_missing(monkeypatch):
     source_a = create_source_record()
-    source_b = create_source_record()
+    source_b = create_source_record("Hospital_B")
 
     db = FakeSession(source_a, source_b)
 
@@ -234,7 +234,7 @@ def test_matching_run_returns_404_when_concord_patient_missing(monkeypatch):
 
 def test_matching_run_handles_ai_service_failure(monkeypatch):
     source_a = create_source_record()
-    source_b = create_source_record()
+    source_b = create_source_record("Hospital_B")
 
     db = FakeSession(source_a, source_b)
 
@@ -280,7 +280,7 @@ def test_matching_run_handles_ai_service_failure(monkeypatch):
 
 def test_matching_run_rolls_back_when_database_commit_fails(monkeypatch):
     source_a = create_source_record()
-    source_b = create_source_record()
+    source_b = create_source_record("Hospital_B")
 
     db = FakeSession(source_a, source_b)
 

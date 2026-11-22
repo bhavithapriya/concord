@@ -17,17 +17,18 @@ demographic matching is used to link patients across hospitals.
 
 Each accepted hospital identity gets a new `ConcordPatient`, a `PatientSource`
 mapping, and its supported clinical records in one SQL transaction. Repeated
-uploads of an already mapped `(source_system, source_patient_id)` are rejected.
-The response includes the generated source UUIDs and field-level validation
-issues. Error messages omit patient field values.
+uploads skip already mapped `(source_system, source_patient_id)` identities
+without duplicating clinical records. The response includes the generated
+source UUIDs and field-level validation issues. Error messages omit patient
+field values.
 
-Vital-sign values are persisted as typed `Observation` entries rather than a
-new table. Blood pressure is stored as separate systolic and diastolic
-observations; malformed values are reported as validation warnings. Existing
-observation columns preserve the numeric value, measurement date, and available
-units without a schema change.
+Vital-sign values are persisted in the `vital_signs` table and converted to
+FHIR R4 `Observation` resources when exporting a patient. Missing or partial
+measurements remain optional; malformed blood-pressure text is reported as a
+validation warning without discarding other measurements.
 
-Before deploying, apply the Alembic migration
-`5c42f2a0a901_unique_patient_source_identity`. It adds a non-destructive
-uniqueness constraint and stops with an explicit error if duplicate source
-mappings already exist; resolve those mappings before retrying the migration.
+Apply the Alembic migrations with `alembic upgrade head`. The source-identity
+uniqueness migration stops with an explicit error if duplicate source mappings
+already exist; resolve those mappings before retrying the migration. The
+following migration permits unknown patient birth dates, which are required by
+some Hospital A records.

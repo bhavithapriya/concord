@@ -8,7 +8,8 @@ from pydantic import ValidationError
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
-from backend.app.api.v1.reviews import (
+from app.api.v1 import reviews as reviews_api
+from app.api.v1.reviews import (
     get_pending_reviews,
     get_review_feedback,
     submit_feedback,
@@ -16,7 +17,7 @@ from backend.app.api.v1.reviews import (
 )
 from app.models.match_result import MatchResult
 from app.models.review_record import ReviewRecord
-from backend.app.schemas.review import FeedbackRequest, ReviewRequest
+from app.schemas.review import FeedbackRequest, ReviewRequest
 
 
 class FakeQuery:
@@ -101,6 +102,10 @@ def test_review_request_accepts_established_decisions(decision):
     assert request.match_result_id is None
 
 
+def test_review_request_normalizes_decisions():
+    assert ReviewRequest(human_decision=" match ").human_decision == "MATCH"
+
+
 def test_review_request_rejects_invalid_decision():
     with pytest.raises(ValidationError):
         ReviewRequest(human_decision="REVIEW")
@@ -122,10 +127,21 @@ def test_mismatched_body_id_is_rejected_before_database_access():
 
 
 @pytest.mark.parametrize("decision", ["MATCH", "NO_MATCH"])
-def test_review_updates_match_result_and_reuses_existing_review(decision):
+def test_review_updates_match_result_and_reuses_existing_review(
+    decision,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        reviews_api,
+        "apply_reviewed_identity_decision",
+        lambda *_args: uuid4() if decision == "MATCH" else None,
+    )
+    monkeypatch.setattr(reviews_api, "record_audit_event", lambda **_kwargs: None)
     match_result_id = uuid4()
     match_result = SimpleNamespace(
         match_result_id=match_result_id,
+        source_a_record_id=uuid4(),
+        source_b_record_id=uuid4(),
         decision="REVIEW",
         confidence=0.82,
         matched_fields=["first_name"],
@@ -138,7 +154,12 @@ def test_review_updates_match_result_and_reuses_existing_review(decision):
         reviewer="reviewer-1",
     )
 
-    response = submit_review(match_result_id, request, db)
+    response = submit_review(
+        match_result_id,
+        request,
+        db,
+        current_user=SimpleNamespace(email="reviewer-1"),
+    )
     first_review = db.review
 
     assert match_result.decision == decision
@@ -162,6 +183,7 @@ def test_review_updates_match_result_and_reuses_existing_review(decision):
         match_result_id,
         ReviewRequest(human_decision=decision, reviewer="reviewer-2"),
         db,
+        current_user=SimpleNamespace(email="reviewer-2"),
     )
 
     assert db.review is first_review
@@ -184,10 +206,18 @@ def test_missing_match_result_returns_404():
     assert db.commit_count == 0
 
 
-def test_failed_persistence_rolls_back_review_and_match_result():
+def test_failed_persistence_rolls_back_review_and_match_result(monkeypatch):
+    monkeypatch.setattr(
+        reviews_api,
+        "apply_reviewed_identity_decision",
+        lambda *_args: uuid4(),
+    )
+    monkeypatch.setattr(reviews_api, "record_audit_event", lambda **_kwargs: None)
     match_result_id = uuid4()
     match_result = SimpleNamespace(
         match_result_id=match_result_id,
+        source_a_record_id=uuid4(),
+        source_b_record_id=uuid4(),
         decision="REVIEW",
     )
     db = FakeSession(match_result=match_result, fail_commit=True)
@@ -197,6 +227,7 @@ def test_failed_persistence_rolls_back_review_and_match_result():
             match_result_id,
             ReviewRequest(human_decision="MATCH"),
             db,
+            current_user=SimpleNamespace(email="reviewer@example.test"),
         )
 
     assert match_result.decision == "REVIEW"
@@ -405,7 +436,12 @@ def test_feedback_rejects_missing_review(queue_session):
     assert retrieve_error.value.status_code == 404
 
 
-def test_review_to_feedback_workflow(queue_session):
+def test_review_to_feedback_workflow(queue_session, monkeypatch):
+    monkeypatch.setattr(
+        reviews_api,
+        "apply_reviewed_identity_decision",
+        lambda *_args: uuid4(),
+    )
     match_result_id, *_ = insert_queue_match(queue_session)
 
     pending = get_pending_reviews(limit=50, offset=0, db=queue_session)
@@ -415,6 +451,7 @@ def test_review_to_feedback_workflow(queue_session):
         match_result_id,
         ReviewRequest(human_decision="MATCH", reviewer="reviewer-1"),
         queue_session,
+        current_user=SimpleNamespace(email="reviewer@example.test"),
     )
     assert review.ai_decision == "REVIEW"
     assert review.final_decision == "MATCH"
@@ -433,6 +470,7 @@ def test_review_to_feedback_workflow(queue_session):
             feedback_text="The conflicting phone number was reviewed.",
         ),
         queue_session,
+        current_user=SimpleNamespace(email="reviewer@example.test"),
     )
     retrieved = get_review_feedback(review.review_id, queue_session)
 

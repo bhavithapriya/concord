@@ -3,9 +3,9 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
-from backend.app.api.v1.matching import create_test_match_result
+from app.api.v1.matching import create_test_match_result
 from app.models.patient_source import PatientSource
-from backend.app.schemas.matching import MatchingRequest
+from app.schemas.matching import MatchingRequest
 
 
 class FakeQuery:

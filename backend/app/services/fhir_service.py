@@ -6,6 +6,7 @@ from app.models.clinical import (
     Condition,
     Medication,
     Observation,
+    VitalSign,
     Procedure,
     Allergy,
 )
@@ -66,6 +67,15 @@ def patient_model_to_common(
         db.query(Observation)
         .filter(
             Observation.concord_patient_id
+            == patient.concord_patient_id
+        )
+        .all()
+    )
+
+    vital_signs = (
+        db.query(VitalSign)
+        .filter(
+            VitalSign.concord_patient_id
             == patient.concord_patient_id
         )
         .all()
@@ -171,6 +181,23 @@ def patient_model_to_common(
                 observation_date=item.observation_date,
             )
             for item in observations
+        ],
+
+        # -------------------------
+        # Vital signs
+        # -------------------------
+        vital_signs=[
+            CommonVitalSigns(
+                blood_pressure=item.blood_pressure,
+                heart_rate=item.heart_rate,
+                temperature=item.temperature,
+                respiratory_rate=item.respiratory_rate,
+                spo2=item.spo2,
+                weight=item.weight,
+                height=item.height,
+                vital_date=item.vital_date,
+            )
+            for item in vital_signs
         ],
 
         # -------------------------

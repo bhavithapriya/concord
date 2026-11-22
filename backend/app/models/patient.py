@@ -21,9 +21,9 @@ class ConcordPatient(Base):
     last_name: Mapped[str] = mapped_column(String(100), nullable=False)
     middle_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
-    date_of_birth: Mapped[date] = mapped_column(
+    date_of_birth: Mapped[date | None] = mapped_column(
         Date,
-        nullable=False,
+        nullable=True,
     )
 
     gender: Mapped[str] = mapped_column(String(30), nullable=False)

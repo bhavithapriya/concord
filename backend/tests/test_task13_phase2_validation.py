@@ -221,7 +221,7 @@ def synthetic_patients(db_session):
 # FINDING T-03 VALIDATION: REVEAL SCOPING & PAGINATION
 # ===========================================================================
 
-def test_t03_reveal_is_scoped_globally_to_user_not_patient(
+def test_t03_reveal_is_scoped_to_the_requested_patient(
     reviewer_token, synthetic_patients
 ):
     """VULNERABILITY REPRODUCTION:
@@ -247,6 +247,7 @@ def test_t03_reveal_is_scoped_globally_to_user_not_patient(
 
     # 2. User requests temporary reveal specifically stating intention for Patient A in reason
     reveal_payload = {
+        "patient_id": str(patient_a.concord_patient_id),
         "reason": f"Consultation for Patient A ({patient_a.concord_patient_id})",
         "duration_minutes": 5,
     }
@@ -265,24 +266,20 @@ def test_t03_reveal_is_scoped_globally_to_user_not_patient(
     assert resp_a_unmasked.json()["first_name"] == "Alice"
     assert resp_a_unmasked.json()["email"] == "alice.adams@synthetic.org"
 
-    # 4. Access Patient B -> VULNERABILITY CHECK:
-    # Does Patient B become unmasked even though reveal was intended only for Patient A?
+    # 4. Patient B remains masked because the reveal is patient-specific.
     resp_b_check = client.get(
         f"/api/v1/patients/{patient_b.concord_patient_id}", headers=headers
     )
     assert resp_b_check.status_code == 200
-    # REPRODUCED: Patient B is unmasked because reveal is user-scoped, not patient-scoped!
     b_data = resp_b_check.json()
-    is_patient_b_unmasked = (
-        b_data["is_masked"] is False and b_data["first_name"] == "Bob"
-    )
+    assert b_data["is_masked"] is True
+    assert b_data["first_name"] != "Bob"
 
-    # 5. List all patients -> VULNERABILITY CHECK:
-    # Does the entire patient roster become unmasked in bulk?
+    # 5. Bulk patient lists remain masked.
     resp_list = client.get("/api/v1/patients/", headers=headers)
     assert resp_list.status_code == 200
     patients_list = resp_list.json()
-    all_unmasked = all(p["is_masked"] is False for p in patients_list)
+    assert all(p["is_masked"] is True for p in patients_list)
 
     # 6. Verify expiration and revocation behavior
     hide_resp = client.post("/api/v1/patients/reveal/hide", headers=headers)
@@ -292,32 +289,25 @@ def test_t03_reveal_is_scoped_globally_to_user_not_patient(
     )
     assert resp_a_remasked.json()["is_masked"] is True
 
-    # Assert and document the reproduced vulnerability condition
-    assert is_patient_b_unmasked, "Vulnerability T-03: Patient B was unmasked by Patient A's reveal"
-    assert all_unmasked, "Vulnerability T-03: Patient list was completely unmasked in bulk"
 
 
-def test_t03_patient_list_pagination_absence(reviewer_token):
-    """VULNERABILITY REPRODUCTION:
-    Determine whether GET /api/v1/patients/ supports or lacks pagination parameters (limit/offset).
-    """
+def test_t03_patient_list_supports_pagination(reviewer_token):
+    """Patient list endpoint accepts bounded pagination parameters."""
     headers = {"Authorization": f"Bearer {reviewer_token}"}
 
     # Pass limit and offset query params
     resp = client.get("/api/v1/patients/?limit=1&offset=0", headers=headers)
     assert resp.status_code == 200
 
-    # Inspect endpoint signature: patients.py does not define limit or offset parameters.
-    # The endpoint calls db.query(ConcordPatient).all(), ignoring query parameters.
     from inspect import signature
     from app.api.v1.patients import get_patients
 
     sig = signature(get_patients)
     param_names = list(sig.parameters.keys())
 
-    # Documentation of vulnerability: 'limit' and 'offset' are NOT in get_patients params
     has_pagination = "limit" in param_names and "offset" in param_names
-    assert not has_pagination, "Vulnerability T-03: GET /patients lacks pagination controls"
+    assert has_pagination
+    assert len(resp.json()) <= 1
 
 
 # ===========================================================================
@@ -353,13 +343,10 @@ def test_t04_audit_access_control(admin_token, reviewer_token):
 # FINDING T-05 VALIDATION: PATIENT CREATION RESPONSE UNMASKING
 # ===========================================================================
 
-def test_t05_patient_creation_response_unmasked_when_reveal_inactive(
+def test_t05_patient_creation_response_is_masked_when_reveal_inactive(
     reviewer_token, admin_token
 ):
-    """VULNERABILITY REPRODUCTION:
-    Test whether creating a patient when reveal is INACTIVE returns
-    unmasked PII in the HTTP response.
-    """
+    """Patient creation does not bypass the default PII masking policy."""
     reviewer_headers = {"Authorization": f"Bearer {reviewer_token}"}
 
     # Ensure reveal is inactive for the reviewer
@@ -387,9 +374,6 @@ def test_t05_patient_creation_response_unmasked_when_reveal_inactive(
     assert create_resp.status_code == 200
     created_data = create_resp.json()
 
-    # VULNERABILITY CHECK:
-    # Does the response return the raw unmasked name and email despite reveal being inactive?
-    # Notice patients.py line 149: return _format_patient_response(db_patient, is_unmasked=True)
     is_name_unmasked = created_data["first_name"] == "Catherine"
     is_email_unmasked = created_data["email"] == "catherine.clark@synthetic.org"
     is_masked_flag = created_data.get("is_masked")
@@ -404,10 +388,9 @@ def test_t05_patient_creation_response_unmasked_when_reveal_inactive(
     assert creation_event["user"] == "test_reviewer@concord.health"
     assert creation_event["result"] == "Success"
 
-    # REPRODUCED: Unmasked PII is returned on patient creation
-    assert is_name_unmasked, "Vulnerability T-05: Patient creation returns unmasked first_name"
-    assert is_email_unmasked, "Vulnerability T-05: Patient creation returns unmasked email"
-    assert is_masked_flag is False, "Vulnerability T-05: is_masked is False despite inactive reveal"
+    assert not is_name_unmasked
+    assert not is_email_unmasked
+    assert is_masked_flag is True
 
 
 # ===========================================================================
@@ -415,9 +398,7 @@ def test_t05_patient_creation_response_unmasked_when_reveal_inactive(
 # ===========================================================================
 
 def test_t06_mask_email_edge_cases():
-    """VULNERABILITY REPRODUCTION:
-    Test email masking with malformed or irregular inputs.
-    """
+    """Email masking handles malformed and irregular inputs safely."""
     # 1. Normal valid email
     masked_normal = mask_email("john.doe@hospital.org")
     assert masked_normal.startswith("j")
@@ -425,10 +406,8 @@ def test_t06_mask_email_edge_cases():
     assert "•" in masked_normal
 
     # 2. Malformed email without '@'
-    # VULNERABILITY CHECK: If an invalid email is provided (or raw text), does it leak unchanged?
     malformed_no_at = "john.doe.hospital.org"
     result_no_at = mask_email(malformed_no_at)
-    # masking.py line 82: if not v or "@" not in v: return v
     leaked_no_at = (result_no_at == malformed_no_at)
 
     # 3. Empty string and None
@@ -444,26 +423,25 @@ def test_t06_mask_email_edge_cases():
     assert result_unicode.startswith("j")
     assert "@hospital.org" in result_unicode
 
-    assert leaked_no_at, "Vulnerability T-06: Email without '@' is returned completely unmasked"
+    assert not leaked_no_at
+    assert result_no_at.startswith("j")
 
 
 def test_t06_mask_phone_edge_cases():
-    """VULNERABILITY REPRODUCTION:
-    Test phone masking with short or irregular numbers.
-    """
+    """Phone masking limits disclosure for short and irregular numbers."""
     # 1. Standard 10-digit phone
     assert mask_phone("555-867-5309").endswith("5309")
     assert "•" in mask_phone("555-867-5309")
 
     # 2. Short phone number (<= 4 digits)
-    # VULNERABILITY CHECK: masking.py line 60: if len(digits) <= 4: return "•••" + "".join(digits)
-    # All digits of the short phone number remain exposed
     short_phone = "1234"
     result_short = mask_phone(short_phone)
-    assert result_short == "•••1234"  # Exposed all 4 digits
+    assert result_short.endswith("34")
+    assert "12" not in result_short
 
     short_3 = "911"
-    assert mask_phone(short_3) == "•••911"
+    assert mask_phone(short_3).endswith("11")
+    assert "9" not in mask_phone(short_3)
 
     # 3. None, empty, "not recorded"
     assert mask_phone(None) is None

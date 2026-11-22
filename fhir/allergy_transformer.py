@@ -6,6 +6,7 @@ def common_patient_to_fhir_allergies(
 ) -> list[dict]:
 
     allergies = []
+    patient_id = patient.concord_patient_id or patient.source_patient_id
 
     for index, allergy in enumerate(patient.allergies, start=1):
 
@@ -14,12 +15,9 @@ def common_patient_to_fhir_allergies(
 
         fhir_allergy = {
             "resourceType": "AllergyIntolerance",
-            "id": f"{patient.concord_patient_id}-allergy-{index}",
+            "id": f"{patient_id}-allergy-{index}",
             "patient": {
-                "reference": (
-                    f"Patient/"
-                    f"{patient.concord_patient_id or patient.source_patient_id}"
-                )
+                "reference": f"Patient/{patient_id}"
             },
             "code": {
                 "text": allergy.allergen,
@@ -31,19 +29,22 @@ def common_patient_to_fhir_allergies(
                 "text": allergy.status
             }
 
-        if allergy.severity:
-            fhir_allergy["criticality"] = allergy.severity
+        criticality = (allergy.severity or "").strip().lower()
+        if criticality in {"low", "high", "unable-to-assess"}:
+            fhir_allergy["criticality"] = criticality
 
         if allergy.reaction:
-            fhir_allergy["reaction"] = [
-                {
-                    "manifestation": [
-                        {
-                            "text": allergy.reaction
-                        }
-                    ]
-                }
-            ]
+            reaction = {
+                "manifestation": [
+                    {
+                        "text": allergy.reaction
+                    }
+                ]
+            }
+            reaction_severity = (allergy.severity or "").strip().lower()
+            if reaction_severity in {"mild", "moderate", "severe"}:
+                reaction["severity"] = reaction_severity
+            fhir_allergy["reaction"] = [reaction]
 
         allergies.append(fhir_allergy)
 

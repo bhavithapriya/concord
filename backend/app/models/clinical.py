@@ -28,9 +28,9 @@ class Encounter(Base):
         nullable=False,
     )
 
-    encounter_date: Mapped[date] = mapped_column(
+    encounter_date: Mapped[date | None] = mapped_column(
         Date,
-        nullable=False,
+        nullable=True,
     )
 
     reason: Mapped[str | None] = mapped_column(
@@ -180,6 +180,38 @@ class Observation(Base):
         Date,
         nullable=True,
     )
+
+
+class VitalSign(Base):
+    __tablename__ = "vital_signs"
+
+    vital_sign_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        primary_key=True,
+        default=uuid4,
+    )
+
+    concord_patient_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("concord_patients.concord_patient_id"),
+        nullable=False,
+    )
+
+    blood_pressure: Mapped[str | None] = mapped_column(
+        String(50),
+        nullable=True,
+    )
+
+    heart_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
+    temperature: Mapped[float | None] = mapped_column(Float, nullable=True)
+    respiratory_rate: Mapped[float | None] = mapped_column(Float, nullable=True)
+    spo2: Mapped[float | None] = mapped_column(Float, nullable=True)
+    weight: Mapped[float | None] = mapped_column(Float, nullable=True)
+    weight_unit: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    height: Mapped[float | None] = mapped_column(Float, nullable=True)
+    height_unit: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+    vital_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
 
 class Procedure(Base):

@@ -1,7 +1,7 @@
 import json
 from datetime import date
 
-from backend.app.schemas.common_patient import (
+from app.schemas.common_patient import (
     CommonPatient,
     Condition,
     Encounter,

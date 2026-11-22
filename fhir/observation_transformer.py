@@ -1,4 +1,88 @@
+import math
+
 from app.schemas.common_patient import CommonPatient
+
+
+def _blood_pressure_observation(
+    patient_id: str,
+    vital_index: int,
+    blood_pressure: str,
+    vital_date: str | None,
+) -> dict | None:
+    parts = blood_pressure.split("/", maxsplit=1)
+    if len(parts) != 2:
+        return None
+
+    components = []
+    for value, code, display in (
+        (parts[0], "8480-6", "Systolic blood pressure"),
+        (parts[1], "8462-4", "Diastolic blood pressure"),
+    ):
+        try:
+            numeric_value = float(value.strip())
+        except ValueError:
+            continue
+
+        if not math.isfinite(numeric_value):
+            continue
+
+        components.append(
+            {
+                "code": {
+                    "coding": [
+                        {
+                            "system": "http://loinc.org",
+                            "code": code,
+                            "display": display,
+                        }
+                    ],
+                    "text": display,
+                },
+                "valueQuantity": {
+                    "value": numeric_value,
+                    "unit": "mmHg",
+                    "system": "http://unitsofmeasure.org",
+                    "code": "mm[Hg]",
+                },
+            }
+        )
+
+    if not components:
+        return None
+
+    observation = {
+        "resourceType": "Observation",
+        "id": f"{patient_id}-vital-{vital_index}",
+        "status": "final",
+        "category": [
+            {
+                "coding": [
+                    {
+                        "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                        "code": "vital-signs",
+                        "display": "Vital Signs",
+                    }
+                ]
+            }
+        ],
+        "subject": {"reference": f"Patient/{patient_id}"},
+        "code": {
+            "coding": [
+                {
+                    "system": "http://loinc.org",
+                    "code": "85354-9",
+                    "display": "Blood pressure panel",
+                }
+            ],
+            "text": "Blood pressure",
+        },
+        "component": components,
+    }
+
+    if vital_date:
+        observation["effectiveDateTime"] = vital_date
+
+    return observation
 
 
 def common_patient_to_fhir_observations(
@@ -10,6 +94,7 @@ def common_patient_to_fhir_observations(
     """
 
     observations = []
+    patient_id = patient.concord_patient_id or patient.source_patient_id
 
     # -------------------------
     # Lab Observations
@@ -25,14 +110,13 @@ def common_patient_to_fhir_observations(
         fhir_observation = {
             "resourceType": "Observation",
             "id": (
-                f"{patient.concord_patient_id}"
+                f"{patient_id}"
                 f"-observation-{index}"
             ),
             "status": "final",
             "subject": {
                 "reference": (
-                    f"Patient/"
-                    f"{patient.concord_patient_id or patient.source_patient_id}"
+                    f"Patient/{patient_id}"
                 )
             },
             "code": {
@@ -79,49 +163,69 @@ def common_patient_to_fhir_observations(
     vital_index = 1
 
     for vital in patient.vital_signs:
+        if vital.blood_pressure:
+            blood_pressure = _blood_pressure_observation(
+                patient_id,
+                vital_index,
+                vital.blood_pressure,
+                (
+                    vital.vital_date.isoformat()
+                    if vital.vital_date
+                    else None
+                ),
+            )
+            if blood_pressure:
+                observations.append(blood_pressure)
+                vital_index += 1
 
         vital_values = {
             "heart_rate": (
                 "Heart Rate",
                 vital.heart_rate,
                 "8867-4",
+                "/min",
             ),
             "temperature": (
                 "Body Temperature",
                 vital.temperature,
                 "8310-5",
+                "Cel",
             ),
             "respiratory_rate": (
                 "Respiratory Rate",
                 vital.respiratory_rate,
                 "9279-1",
+                "/min",
             ),
             "spo2": (
                 "Oxygen Saturation",
                 vital.spo2,
                 "2708-6",
+                "%",
             ),
             "weight": (
                 "Body Weight",
                 vital.weight,
                 "29463-7",
+                vital.weight_unit or "kg",
             ),
             "height": (
                 "Body Height",
                 vital.height,
                 "8302-2",
+                vital.height_unit or "cm",
             ),
         }
 
-        for field, (display, value, code) in vital_values.items():
+        for field, (display, value, code, unit) in vital_values.items():
 
-            if value is None:
+            if value is None or not math.isfinite(value):
                 continue
 
             fhir_observation = {
                 "resourceType": "Observation",
                 "id": (
-                    f"{patient.concord_patient_id}"
+                    f"{patient_id}"
                     f"-vital-{vital_index}"
                 ),
                 "status": "final",
@@ -129,6 +233,7 @@ def common_patient_to_fhir_observations(
                     {
                         "coding": [
                             {
+                                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
                                 "code": "vital-signs",
                                 "display": "Vital Signs",
                             }
@@ -137,8 +242,7 @@ def common_patient_to_fhir_observations(
                 ],
                 "subject": {
                     "reference": (
-                        f"Patient/"
-                        f"{patient.concord_patient_id or patient.source_patient_id}"
+                        f"Patient/{patient_id}"
                     )
                 },
                 "code": {
@@ -152,9 +256,21 @@ def common_patient_to_fhir_observations(
                     "text": display,
                 },
                 "valueQuantity": {
-                    "value": value
+                    "value": value,
+                    "unit": unit,
                 },
             }
+            if field not in {"weight", "height"} or unit in {
+                "/min",
+                "Cel",
+                "%",
+                "kg",
+                "cm",
+            }:
+                fhir_observation["valueQuantity"]["system"] = (
+                    "http://unitsofmeasure.org"
+                )
+                fhir_observation["valueQuantity"]["code"] = unit
 
             if vital.vital_date:
                 fhir_observation["effectiveDateTime"] = (

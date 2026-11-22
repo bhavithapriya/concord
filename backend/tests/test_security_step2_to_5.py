@@ -482,6 +482,36 @@ def test_reviewer_identity_binding_prevents_spoofing(
     match_id = uuid4()
     source_a_id = uuid4()
     source_b_id = uuid4()
+    patient_a = ConcordPatient(
+        first_name="Alice",
+        last_name="Example",
+        date_of_birth=date(1980, 1, 1),
+        gender="female",
+    )
+    patient_b = ConcordPatient(
+        first_name="Alice",
+        last_name="Example",
+        date_of_birth=date(1980, 1, 1),
+        gender="female",
+    )
+    db_session.add_all([patient_a, patient_b])
+    db_session.flush()
+    db_session.add_all(
+        [
+            PatientSource(
+                source_record_id=source_a_id,
+                concord_patient_id=patient_a.concord_patient_id,
+                source_system="Hospital_A",
+                source_patient_id=f"A-{source_a_id}",
+            ),
+            PatientSource(
+                source_record_id=source_b_id,
+                concord_patient_id=patient_b.concord_patient_id,
+                source_system="Hospital_B",
+                source_patient_id=f"B-{source_b_id}",
+            ),
+        ]
+    )
     match_result = MatchResult(
         match_result_id=match_id,
         source_a_record_id=source_a_id,

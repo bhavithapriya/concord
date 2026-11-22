@@ -1,12 +1,12 @@
-from backend.app.services.data_ingestion import (
+from app.services.data_ingestion import (
     load_hospital_a,
     load_hospital_b,
     normalize_hospital_a,
     normalize_hospital_b,
 )
 
-from backend.app.services.ai_matching import run_patient_matching
-from backend.app.schemas.common_patient import CommonPatient
+from app.services.ai_matching import run_patient_matching
+from app.schemas.common_patient import CommonPatient
 
 
 # --------------------------------------------------

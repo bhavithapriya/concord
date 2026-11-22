@@ -11,6 +11,7 @@ from app.models.clinical import (
     Encounter,
     Medication,
     Observation,
+    VitalSign,
     Procedure,
 )
 from app.schemas.common_patient import CommonPatient
@@ -51,19 +52,14 @@ def save_clinical_records(
     db: Session,
     patient: CommonPatient,
     concord_patient_id: UUID,
+    *,
+    commit: bool = False,
 ) -> ClinicalPersistenceResult:
-    """Stage supported clinical resources without committing the session."""
+    """Stage supported clinical resources and optionally commit them."""
     result = ClinicalPersistenceResult()
 
     for index, item in enumerate(patient.encounters, start=1):
         if not _has_values(item):
-            continue
-        if not item.encounter_date:
-            result.rejected.append(
-                ClinicalValidationIssue(
-                    "encounter", index, "encounter_date", "Encounter date is required."
-                )
-            )
             continue
         db.add(
             Encounter(
@@ -188,30 +184,24 @@ def save_clinical_records(
         result.saved["allergies"] += 1
 
     for index, item in enumerate(patient.vital_signs, start=1):
-        if not _has_values(item):
+        values = (
+            item.blood_pressure.strip() if item.blood_pressure else None,
+            item.heart_rate,
+            item.temperature,
+            item.respiratory_rate,
+            item.spo2,
+            item.weight,
+            item.height,
+        )
+        if not any(value is not None and value != "" for value in values):
             continue
-        saved = 0
+
         if item.blood_pressure and item.blood_pressure.strip():
             match = re.fullmatch(
                 r"\s*(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)\s*",
                 item.blood_pressure,
             )
-            if match:
-                for label, value in zip(
-                    ("Blood pressure systolic", "Blood pressure diastolic"),
-                    match.groups(),
-                ):
-                    db.add(
-                        Observation(
-                            concord_patient_id=concord_patient_id,
-                            test=label,
-                            value=float(value),
-                            unit="mmHg",
-                            observation_date=item.vital_date,
-                        )
-                    )
-                    saved += 1
-            else:
+            if not match:
                 result.rejected.append(
                     ClinicalValidationIssue(
                         "vital_sign",
@@ -221,28 +211,23 @@ def save_clinical_records(
                     )
                 )
 
-        for attribute, label, unit in (
-            ("heart_rate", "Heart rate", "bpm"),
-            ("temperature", "Temperature", None),
-            ("respiratory_rate", "Respiratory rate", "breaths/min"),
-            ("spo2", "SpO2", "%"),
-            ("weight", "Weight", item.weight_unit),
-            ("height", "Height", item.height_unit),
-        ):
-            value = getattr(item, attribute)
-            if value is not None:
-                db.add(
-                    Observation(
-                        concord_patient_id=concord_patient_id,
-                        test=label,
-                        value=value,
-                        unit=unit,
-                        observation_date=item.vital_date,
-                    )
-                )
-                saved += 1
+        db.add(
+            VitalSign(
+                concord_patient_id=concord_patient_id,
+                blood_pressure=item.blood_pressure or None,
+                heart_rate=item.heart_rate,
+                temperature=item.temperature,
+                respiratory_rate=item.respiratory_rate,
+                spo2=item.spo2,
+                weight=item.weight,
+                weight_unit=item.weight_unit,
+                height=item.height,
+                height_unit=item.height_unit,
+                vital_date=item.vital_date,
+            )
+        )
+        result.saved["vital_signs"] += 1
 
-        result.saved["vital_signs"] += saved
-        result.saved["observations"] += saved
-
+    if commit:
+        db.commit()
     return result

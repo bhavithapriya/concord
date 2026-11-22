@@ -22,6 +22,7 @@ from app.models.clinical import (
     Medication,
     Observation,
     Procedure,
+    VitalSign,
 )
 from app.models.patient import ConcordPatient
 from app.models.patient_source import PatientSource
@@ -35,6 +36,7 @@ TABLES = [
     Condition.__table__,
     Medication.__table__,
     Observation.__table__,
+    VitalSign.__table__,
     Procedure.__table__,
     Allergy.__table__,
 ]
@@ -183,8 +185,8 @@ def test_hospital_b_persists_all_supported_resources_and_vitals(api_client):
         "encounters": 1,
         "conditions": 1,
         "medications": 1,
-        "observations": 4,
-        "vital_signs": 3,
+        "observations": 1,
+        "vital_signs": 1,
         "procedures": 1,
         "allergies": 1,
     }
@@ -201,7 +203,7 @@ def test_hospital_b_persists_all_supported_resources_and_vitals(api_client):
             Allergy,
         ):
             assert db.scalar(select(func.count()).select_from(model)) == 1
-        assert db.scalar(select(func.count()).select_from(Observation)) == 4
+        assert db.scalar(select(func.count()).select_from(Observation)) == 1
 
 
 def test_repository_synthetic_hospital_files_use_existing_formats(api_client):
@@ -241,7 +243,7 @@ def test_missing_patient_fields_are_reported_without_persistence(api_client):
     assert body["processed_records"] == 0
     assert body["rejected_records"] == 1
     fields = {issue["field"] for issue in body["errors"]}
-    assert {"first_name", "gender", "date_of_birth"} <= fields
+    assert {"first_name", "gender"} <= fields
     assert any(
         issue["field"] == "date_of_birth"
         for issue in body["validation_warnings"]
