@@ -9,7 +9,7 @@ import os
 from dotenv import load_dotenv
 
 from app.core.base import Base
-from app.models import ConcordPatient, PatientSource
+import app.models
 
 load_dotenv()
 
