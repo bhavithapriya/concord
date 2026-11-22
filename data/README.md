@@ -47,6 +47,10 @@ Reference ranges in the synthetic table are illustrative examples only. They are
 clinical guidance or suitable for interpreting real results; actual ranges vary by
 laboratory, assay, age, sex, pregnancy status, and clinical context.
 
+See [the terminology mapping examples](../docs/terminology-mappings.md) for examples
+of catalog matches and unmapped source codes, including current FHIR pass-through
+behavior and its limitations.
+
 ## Definition of Done — status
 All 15 automated checks pass (see validate_dataset.py output): 600 master identities,
 480/480 hospital split, 360 shared (120 Easy / 108 Moderate / 72 Difficult / 60 Ambiguous),
