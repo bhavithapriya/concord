@@ -67,10 +67,12 @@ def api_client():
 
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_current_active_user] = override_authenticated_user
-    with TestClient(app) as client:
+    client = TestClient(app, raise_server_exceptions=True)
+    try:
         yield client, factory
-    app.dependency_overrides.clear()
-    engine.dispose()
+    finally:
+        app.dependency_overrides.clear()
+        engine.dispose()
 
 
 def _hospital_a_csv(

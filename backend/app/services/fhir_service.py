@@ -42,6 +42,7 @@ def patient_model_to_common(
             Encounter.concord_patient_id
             == patient.concord_patient_id
         )
+        .order_by(Encounter.encounter_id)
         .all()
     )
 
@@ -51,6 +52,7 @@ def patient_model_to_common(
             Condition.concord_patient_id
             == patient.concord_patient_id
         )
+        .order_by(Condition.condition_id)
         .all()
     )
 
@@ -60,6 +62,7 @@ def patient_model_to_common(
             Medication.concord_patient_id
             == patient.concord_patient_id
         )
+        .order_by(Medication.medication_id)
         .all()
     )
 
@@ -69,6 +72,7 @@ def patient_model_to_common(
             Observation.concord_patient_id
             == patient.concord_patient_id
         )
+        .order_by(Observation.observation_id)
         .all()
     )
 
@@ -78,6 +82,7 @@ def patient_model_to_common(
             VitalSign.concord_patient_id
             == patient.concord_patient_id
         )
+        .order_by(VitalSign.vital_sign_id)
         .all()
     )
 
@@ -87,6 +92,7 @@ def patient_model_to_common(
             Procedure.concord_patient_id
             == patient.concord_patient_id
         )
+        .order_by(Procedure.procedure_id)
         .all()
     )
 
@@ -96,6 +102,7 @@ def patient_model_to_common(
             Allergy.concord_patient_id
             == patient.concord_patient_id
         )
+        .order_by(Allergy.allergy_id)
         .all()
     )
 
@@ -143,6 +150,7 @@ def patient_model_to_common(
         # -------------------------
         conditions=[
             CommonCondition(
+                condition_id=str(item.condition_id),
                 diagnosis=item.diagnosis,
                 code=item.code,
                 description=item.description,
@@ -157,6 +165,7 @@ def patient_model_to_common(
         # -------------------------
         medications=[
             CommonMedication(
+                medication_id=str(item.medication_id),
                 medication=item.medication,
                 code=item.code,
                 dose=item.dose,
@@ -173,6 +182,7 @@ def patient_model_to_common(
         # -------------------------
         observations=[
             CommonObservation(
+                observation_id=str(item.observation_id),
                 test=item.test,
                 code=item.code,
                 value=item.value,
@@ -188,13 +198,16 @@ def patient_model_to_common(
         # -------------------------
         vital_signs=[
             CommonVitalSigns(
+                vital_sign_id=str(item.vital_sign_id),
                 blood_pressure=item.blood_pressure,
                 heart_rate=item.heart_rate,
                 temperature=item.temperature,
                 respiratory_rate=item.respiratory_rate,
                 spo2=item.spo2,
                 weight=item.weight,
+                weight_unit=item.weight_unit,
                 height=item.height,
+                height_unit=item.height_unit,
                 vital_date=item.vital_date,
             )
             for item in vital_signs
@@ -205,6 +218,7 @@ def patient_model_to_common(
         # -------------------------
         procedures=[
             CommonProcedure(
+                procedure_id=str(item.procedure_id),
                 procedure=item.procedure,
                 code=item.code,
                 procedure_date=item.procedure_date,
@@ -218,6 +232,7 @@ def patient_model_to_common(
         # -------------------------
         allergies=[
             CommonAllergy(
+                allergy_id=str(item.allergy_id),
                 allergen=item.allergen,
                 reaction=item.reaction,
                 severity=item.severity,

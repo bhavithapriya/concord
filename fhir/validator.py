@@ -22,6 +22,9 @@ def validate_fhir_resource(resource: dict) -> tuple[bool, list[str]]:
         if not resource.get("status"):
             errors.append("Encounter status is required")
 
+        if not resource.get("class"):
+            errors.append("Encounter class is required")
+
         if not resource.get("subject"):
             errors.append("Encounter subject is required")
 
@@ -115,12 +118,15 @@ def validate_fhir_bundle(
     if bundle.get("resourceType") != "Bundle":
         errors.append("resourceType must be Bundle")
 
-    if not bundle.get("type"):
+    bundle_type = bundle.get("type")
+    if not bundle_type:
         errors.append("Bundle type is required")
 
     if not bundle.get("entry"):
         errors.append("Bundle entry is required")
         return False, errors
+
+    is_transaction = bundle_type in {"transaction", "batch"}
 
     for index, entry in enumerate(bundle["entry"]):
 
@@ -140,5 +146,35 @@ def validate_fhir_bundle(
             errors.append(
                 f"Entry {index}: {error}"
             )
+
+        if is_transaction:
+            request = entry.get("request")
+            if not request:
+                errors.append(
+                    f"Entry {index}: request is required for transaction Bundle"
+                )
+            else:
+                method = request.get("method")
+                if not method:
+                    errors.append(
+                        f"Entry {index}: request.method is required"
+                    )
+                elif method not in {
+                    "GET",
+                    "POST",
+                    "PUT",
+                    "DELETE",
+                    "PATCH",
+                    "HEAD",
+                }:
+                    errors.append(
+                        f"Entry {index}: invalid request.method '{method}'"
+                    )
+
+                url = request.get("url")
+                if not url or not str(url).strip():
+                    errors.append(
+                        f"Entry {index}: request.url is required"
+                    )
 
     return len(errors) == 0, errors

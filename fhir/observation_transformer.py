@@ -8,6 +8,7 @@ def _blood_pressure_observation(
     vital_index: int,
     blood_pressure: str,
     vital_date: str | None,
+    vital_sign_id: str | None = None,
 ) -> dict | None:
     parts = blood_pressure.split("/", maxsplit=1)
     if len(parts) != 2:
@@ -50,9 +51,15 @@ def _blood_pressure_observation(
     if not components:
         return None
 
+    bp_id = (
+        f"{patient_id}-vital-{vital_sign_id}-bp"
+        if vital_sign_id
+        else f"{patient_id}-vital-{vital_index}"
+    )
+
     observation = {
         "resourceType": "Observation",
-        "id": f"{patient_id}-vital-{vital_index}",
+        "id": bp_id,
         "status": "final",
         "category": [
             {
@@ -110,8 +117,8 @@ def common_patient_to_fhir_observations(
         fhir_observation = {
             "resourceType": "Observation",
             "id": (
-                f"{patient_id}"
-                f"-observation-{index}"
+                observation.observation_id
+                or f"{patient_id}-observation-{index}"
             ),
             "status": "final",
             "subject": {
@@ -161,6 +168,14 @@ def common_patient_to_fhir_observations(
     # Vital Signs
     # -------------------------
     vital_index = 1
+    vital_suffix_map = {
+        "heart_rate": "hr",
+        "temperature": "temp",
+        "respiratory_rate": "rr",
+        "spo2": "spo2",
+        "weight": "weight",
+        "height": "height",
+    }
 
     for vital in patient.vital_signs:
         if vital.blood_pressure:
@@ -173,6 +188,7 @@ def common_patient_to_fhir_observations(
                     if vital.vital_date
                     else None
                 ),
+                vital_sign_id=vital.vital_sign_id,
             )
             if blood_pressure:
                 observations.append(blood_pressure)
@@ -222,12 +238,15 @@ def common_patient_to_fhir_observations(
             if value is None or not math.isfinite(value):
                 continue
 
+            obs_id = (
+                f"{patient_id}-vital-{vital.vital_sign_id}-{vital_suffix_map[field]}"
+                if vital.vital_sign_id
+                else f"{patient_id}-vital-{vital_index}"
+            )
+
             fhir_observation = {
                 "resourceType": "Observation",
-                "id": (
-                    f"{patient_id}"
-                    f"-vital-{vital_index}"
-                ),
+                "id": obs_id,
                 "status": "final",
                 "category": [
                     {

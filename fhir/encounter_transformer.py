@@ -9,11 +9,9 @@ def common_patient_to_fhir_encounters(
     """
 
     encounters = []
+    patient_id = patient.concord_patient_id or patient.source_patient_id
 
-    for encounter in patient.encounters:
-
-        if not encounter.encounter_id:
-            continue
+    for index, encounter in enumerate(patient.encounters, start=1):
 
         # Normalize source encounter status to valid FHIR R4 Encounter.status
         source_status = (encounter.status or "").strip().lower()
@@ -39,13 +37,10 @@ def common_patient_to_fhir_encounters(
 
         fhir_encounter = {
             "resourceType": "Encounter",
-            "id": encounter.encounter_id,
+            "id": encounter.encounter_id or f"{patient_id}-encounter-{index}",
             "status": fhir_status,
             "subject": {
-                "reference": (
-                    f"Patient/"
-                    f"{patient.concord_patient_id or patient.source_patient_id}"
-                )
+                "reference": f"Patient/{patient_id}"
             },
         }
 

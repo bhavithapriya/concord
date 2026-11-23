@@ -30,7 +30,10 @@ def common_patient_to_fhir_procedures(
 
         fhir_procedure = {
             "resourceType": "Procedure",
-            "id": f"{patient_id}-procedure-{index}",
+            "id": (
+                procedure.procedure_id
+                or f"{patient_id}-procedure-{index}"
+            ),
             "status": status_mapping.get(
                 (procedure.status or "").strip().lower(),
                 "unknown",

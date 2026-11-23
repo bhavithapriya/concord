@@ -19,7 +19,8 @@ def common_patient_to_fhir_conditions(
         fhir_condition = {
             "resourceType": "Condition",
             "id": (
-                f"{patient_id}-condition-{index}"
+                condition.condition_id
+                or f"{patient_id}-condition-{index}"
             ),
             "subject": {
                 "reference": f"Patient/{patient_id}"

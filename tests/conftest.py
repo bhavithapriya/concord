@@ -31,3 +31,13 @@ def require_hapi_for_integration(request):
         pytest.skip(
             message
         )
+
+
+@pytest.fixture(autouse=True)
+def require_live_llm(request):
+    if request.node.get_closest_marker("live_llm") is None:
+        return
+
+    if os.getenv("LIVE_LLM_REQUIRED", "").lower() not in {"1", "true", "yes"}:
+        pytest.skip("Live LLM test skipped; set LIVE_LLM_REQUIRED=1 to run.")
+

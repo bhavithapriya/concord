@@ -44,33 +44,54 @@ def db_patient_to_common_patient(
 
     patient_id = concord_patient.concord_patient_id
 
-    encounters = db.query(DBEncounter).filter(
-        DBEncounter.concord_patient_id == patient_id
-    ).all()
+    encounters = (
+        db.query(DBEncounter)
+        .filter(DBEncounter.concord_patient_id == patient_id)
+        .order_by(DBEncounter.encounter_id)
+        .all()
+    )
 
-    conditions = db.query(DBCondition).filter(
-        DBCondition.concord_patient_id == patient_id
-    ).all()
+    conditions = (
+        db.query(DBCondition)
+        .filter(DBCondition.concord_patient_id == patient_id)
+        .order_by(DBCondition.condition_id)
+        .all()
+    )
 
-    medications = db.query(DBMedication).filter(
-        DBMedication.concord_patient_id == patient_id
-    ).all()
+    medications = (
+        db.query(DBMedication)
+        .filter(DBMedication.concord_patient_id == patient_id)
+        .order_by(DBMedication.medication_id)
+        .all()
+    )
 
-    observations = db.query(DBObservation).filter(
-        DBObservation.concord_patient_id == patient_id
-    ).all()
+    observations = (
+        db.query(DBObservation)
+        .filter(DBObservation.concord_patient_id == patient_id)
+        .order_by(DBObservation.observation_id)
+        .all()
+    )
 
-    vital_signs = db.query(DBVitalSign).filter(
-        DBVitalSign.concord_patient_id == patient_id
-    ).all()
+    vital_signs = (
+        db.query(DBVitalSign)
+        .filter(DBVitalSign.concord_patient_id == patient_id)
+        .order_by(DBVitalSign.vital_sign_id)
+        .all()
+    )
 
-    procedures = db.query(DBProcedure).filter(
-        DBProcedure.concord_patient_id == patient_id
-    ).all()
+    procedures = (
+        db.query(DBProcedure)
+        .filter(DBProcedure.concord_patient_id == patient_id)
+        .order_by(DBProcedure.procedure_id)
+        .all()
+    )
 
-    allergies = db.query(DBAllergy).filter(
-        DBAllergy.concord_patient_id == patient_id
-    ).all()
+    allergies = (
+        db.query(DBAllergy)
+        .filter(DBAllergy.concord_patient_id == patient_id)
+        .order_by(DBAllergy.allergy_id)
+        .all()
+    )
 
     return CommonPatient(
         source_patient_id=source_record.source_patient_id,
@@ -100,6 +121,7 @@ def db_patient_to_common_patient(
 
         conditions=[
             Condition(
+                condition_id=str(item.condition_id),
                 diagnosis=item.diagnosis,
                 code=item.code,
                 description=item.description,
@@ -111,6 +133,7 @@ def db_patient_to_common_patient(
 
         medications=[
             Medication(
+                medication_id=str(item.medication_id),
                 medication=item.medication,
                 code=item.code,
                 dose=item.dose,
@@ -124,6 +147,7 @@ def db_patient_to_common_patient(
 
         observations=[
             Observation(
+                observation_id=str(item.observation_id),
                 test=item.test,
                 code=item.code,
                 value=item.value,
@@ -136,6 +160,7 @@ def db_patient_to_common_patient(
 
         vital_signs=[
             VitalSigns(
+                vital_sign_id=str(item.vital_sign_id),
                 blood_pressure=item.blood_pressure,
                 heart_rate=item.heart_rate,
                 temperature=item.temperature,
@@ -152,6 +177,7 @@ def db_patient_to_common_patient(
 
         procedures=[
             Procedure(
+                procedure_id=str(item.procedure_id),
                 procedure=item.procedure,
                 code=item.code,
                 procedure_date=item.procedure_date,
@@ -162,6 +188,7 @@ def db_patient_to_common_patient(
 
         allergies=[
             Allergy(
+                allergy_id=str(item.allergy_id),
                 allergen=item.allergen,
                 reaction=item.reaction,
                 severity=item.severity,

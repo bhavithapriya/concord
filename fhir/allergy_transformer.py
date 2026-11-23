@@ -15,7 +15,10 @@ def common_patient_to_fhir_allergies(
 
         fhir_allergy = {
             "resourceType": "AllergyIntolerance",
-            "id": f"{patient_id}-allergy-{index}",
+            "id": (
+                allergy.allergy_id
+                or f"{patient_id}-allergy-{index}"
+            ),
             "patient": {
                 "reference": f"Patient/{patient_id}"
             },

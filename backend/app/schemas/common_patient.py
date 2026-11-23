@@ -13,6 +13,7 @@ class Encounter(BaseModel):
 
 
 class Condition(BaseModel):
+    condition_id: Optional[str] = None
     diagnosis: Optional[str] = Field(default=None, max_length=255)
     code: Optional[str] = Field(default=None, max_length=100)
     description: Optional[str] = None
@@ -21,6 +22,7 @@ class Condition(BaseModel):
 
 
 class Medication(BaseModel):
+    medication_id: Optional[str] = None
     medication: Optional[str] = Field(default=None, max_length=255)
     code: Optional[str] = Field(default=None, max_length=100)
     dose: Optional[str] = Field(default=None, max_length=100)
@@ -31,6 +33,7 @@ class Medication(BaseModel):
 
 
 class Observation(BaseModel):
+    observation_id: Optional[str] = None
     test: Optional[str] = Field(default=None, max_length=255)
     code: Optional[str] = Field(default=None, max_length=100)
     value: Optional[float] = Field(default=None, allow_inf_nan=False)
@@ -40,6 +43,7 @@ class Observation(BaseModel):
 
 
 class VitalSigns(BaseModel):
+    vital_sign_id: Optional[str] = None
     blood_pressure: Optional[str] = Field(default=None, max_length=50)
     weight_unit: Optional[str] = Field(default=None, max_length=20)
     height_unit: Optional[str] = Field(default=None, max_length=20)
@@ -53,6 +57,7 @@ class VitalSigns(BaseModel):
 
 
 class Procedure(BaseModel):
+    procedure_id: Optional[str] = None
     procedure: Optional[str] = Field(default=None, max_length=255)
     code: Optional[str] = Field(default=None, max_length=100)
     procedure_date: Optional[date] = None
@@ -60,6 +65,7 @@ class Procedure(BaseModel):
 
 
 class Allergy(BaseModel):
+    allergy_id: Optional[str] = None
     allergen: Optional[str] = Field(default=None, max_length=255)
     reaction: Optional[str] = None
     severity: Optional[str] = Field(default=None, max_length=50)

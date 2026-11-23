@@ -48,8 +48,8 @@ def common_patient_to_fhir_medications(
         fhir_medication = {
             "resourceType": "MedicationRequest",
             "id": (
-                f"{patient_id}"
-                f"-medication-{index}"
+                medication.medication_id
+                or f"{patient_id}-medication-{index}"
             ),
             "status": fhir_status,
             "intent": "order",
