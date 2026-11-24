@@ -3,10 +3,13 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from app.core.audit import record_audit_event
 from app.core.database import get_db
 from app.core.security import get_current_active_user
+from app.models.match_result import MatchResult
 from app.models.patient import ConcordPatient
 from app.models.patient_source import PatientSource
+from app.models.review_record import ReviewRecord
 from app.services.fhir_service import patient_model_to_common
 
 from fhir.patient_transformer import common_patient_to_fhir
@@ -57,7 +60,7 @@ def convert_patient_to_fhir(
             detail="Concord patient not found",
         )
 
-    # 2. Retrieve all hospital identifiers
+    # Protection: check if patient has unresolved identity resolution cases pending human review
     source_records = (
         db.query(PatientSource)
         .filter(
@@ -67,6 +70,36 @@ def convert_patient_to_fhir(
         .all()
     )
 
+    source_ids = [s.source_record_id for s in source_records]
+    if source_ids:
+        pending_matches = (
+            db.query(MatchResult)
+            .filter(
+                (MatchResult.source_a_record_id.in_(source_ids))
+                | (MatchResult.source_b_record_id.in_(source_ids)),
+                MatchResult.decision == "REVIEW",
+            )
+            .all()
+        )
+        for pm in pending_matches:
+            rev = (
+                db.query(ReviewRecord)
+                .filter(
+                    ReviewRecord.match_result_id == pm.match_result_id,
+                    ReviewRecord.human_decision.is_not(None),
+                )
+                .first()
+            )
+            if not rev:
+                raise HTTPException(
+                    status_code=409,
+                    detail=(
+                        f"Patient {patient_id} has identity resolution cases pending human review. "
+                        "Only confirmed canonical identities can be exported to FHIR."
+                    ),
+                )
+
+    # 2. Retrieve all hospital identifiers
     source_identifiers = [
         {
             "source_system": source.source_system,
@@ -224,7 +257,20 @@ def convert_patient_to_fhir(
             "response": response_info,
         })
 
-    # 11. Return conversion and HAPI results
+    # 11. Record audit event and return conversion results
+    record_audit_event(
+        user="system",
+        action="FHIR conversion and export executed",
+        resource=f"Patient {patient.concord_patient_id}",
+        category="FHIR Interoperability",
+        result="Success",
+        details={
+            "concord_patient_id": str(patient.concord_patient_id),
+            "resource_count": len(all_resources),
+            "hapi_status": "submitted",
+        },
+    )
+
     return {
         "concord_patient_id": patient.concord_patient_id,
         "hapi_patient_id": fhir_patient["id"],

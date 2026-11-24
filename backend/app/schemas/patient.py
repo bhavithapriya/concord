@@ -66,3 +66,13 @@ class RevealStatusResponse(BaseModel):
 
 class RevealHideRequest(BaseModel):
     patient_id: UUID | None = Field(default=None, description="Patient UUID to revoke reveal for")
+
+
+class PatientSourceResponse(BaseModel):
+    source_record_id: UUID
+    concord_patient_id: UUID
+    source_system: str
+    source_patient_id: str
+
+    model_config = ConfigDict(from_attributes=True)
+

@@ -26,16 +26,22 @@ def run_matching(
     request: MatchingRequest,
     db: Session = Depends(get_db),
 ):
-    # Find source patient records
+    # Find source patient records (by source_record_id or concord_patient_id)
     patient_a = (
         db.query(PatientSource)
-        .filter(PatientSource.source_record_id == request.patient_a_id)
+        .filter(
+            (PatientSource.source_record_id == request.patient_a_id)
+            | (PatientSource.concord_patient_id == request.patient_a_id)
+        )
         .first()
     )
 
     patient_b = (
         db.query(PatientSource)
-        .filter(PatientSource.source_record_id == request.patient_b_id)
+        .filter(
+            (PatientSource.source_record_id == request.patient_b_id)
+            | (PatientSource.concord_patient_id == request.patient_b_id)
+        )
         .first()
     )
 

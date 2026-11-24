@@ -13,6 +13,8 @@ from app.core.database import get_db
 from app.core.security import get_current_active_user
 from app.main import app
 
+from app.models.match_result import MatchResult
+from app.models.review_record import ReviewRecord
 from app.models.patient import ConcordPatient
 from app.models.patient_source import PatientSource
 from app.models.clinical import (
@@ -25,12 +27,21 @@ from app.models.clinical import (
     VitalSign,
 )
 
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.compiler import compiles
+
+@compiles(JSONB, "sqlite")
+def compile_jsonb_sqlite(type_, compiler, **kw):
+    return "JSON"
+
 from app.api.v1 import fhir as fhir_api
 
 
 TABLES = [
     ConcordPatient.__table__,
     PatientSource.__table__,
+    MatchResult.__table__,
+    ReviewRecord.__table__,
     Encounter.__table__,
     Condition.__table__,
     Medication.__table__,

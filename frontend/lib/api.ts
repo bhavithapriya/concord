@@ -58,6 +58,13 @@ export interface IngestionResponse {
    skipped_records: number;
 }
 
+export interface PatientSourceRecord {
+  source_record_id: string;
+  concord_patient_id: string;
+  source_system: string;
+  source_patient_id: string;
+}
+
 // =====================================================
 // FHIR DASHBOARD INTERFACE
 // =====================================================
@@ -160,6 +167,8 @@ export interface Api {
   listCases(): Promise<ResolutionCase[]>;
 
   listPatients(limit?: number, offset?: number): Promise<Patient[]>;
+
+  listPatientSources(sourceSystem?: string, limit?: number, offset?: number): Promise<PatientSourceRecord[]>;
 
   getPatient(id: string): Promise<PatientResponse>;
 
@@ -461,6 +470,14 @@ const http: Api = {
       (patients) => patients.map(mapPatient)
     ),
 
+  listPatientSources: (sourceSystem, limit = 50, offset = 0) => {
+    const params = new URLSearchParams();
+    if (sourceSystem) params.set("source_system", sourceSystem);
+    params.set("limit", String(limit));
+    params.set("offset", String(offset));
+    return req<PatientSourceRecord[]>(`/patients/sources/list?${params.toString()}`);
+  },
+
   getPatient: (id) =>
     req<PatientResponse>(
       `/patients/${encodeURIComponent(id)}`
@@ -710,6 +727,8 @@ const mock: Api = {
       total_events: 0,
       error: null,
     }),
+
+  listPatientSources: () => delay([]),
 
   getThresholds: () => delay({ match: 0.85, reject: 0.5, term: 0.9 }),
 };

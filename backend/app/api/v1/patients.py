@@ -14,10 +14,12 @@ from app.core.reveal import (
 )
 from app.core.security import get_current_active_user, get_current_admin_user
 from app.models.patient import ConcordPatient
+from app.models.patient_source import PatientSource
 from app.models.user import User
 from app.schemas.patient import (
     PatientCreate,
     PatientResponse,
+    PatientSourceResponse,
     PatientUpdate,
     RevealHideRequest,
     RevealRequest,
@@ -311,3 +313,33 @@ def delete_patient(
     )
 
     return {"message": "Patient deleted successfully"}
+
+
+@router.get("/sources/list", response_model=list[PatientSourceResponse])
+def get_patient_sources(
+    source_system: str | None = Query(default=None, description="Filter by source system (e.g. Hospital A, Hospital B)"),
+    limit: int = Query(default=50, ge=1, le=100, description="Page size limit"),
+    offset: int = Query(default=0, ge=0, description="Page offset"),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    """Retrieve ingested Hospital A and Hospital B source identity records."""
+    query = db.query(PatientSource)
+    if source_system:
+        norm_sys = source_system.strip().lower().replace("_", " ").replace("-", " ")
+        all_sources = query.all()
+        filtered = [
+            s for s in all_sources
+            if s.source_system.strip().lower().replace("_", " ").replace("-", " ") == norm_sys
+        ]
+        return filtered[offset : offset + limit]
+
+    sources = (
+        query
+        .order_by(PatientSource.source_system, PatientSource.source_patient_id)
+        .offset(offset)
+        .limit(limit)
+        .all()
+    )
+    return sources
+

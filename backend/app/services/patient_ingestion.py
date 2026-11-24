@@ -73,6 +73,7 @@ def ingest_source_patients(
                 source_patient_id=source_patient_id,
             )
             db.add_all([concord_patient, source])
+            db.flush()
             save_clinical_records(
                 db,
                 patient,
