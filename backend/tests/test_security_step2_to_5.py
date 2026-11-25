@@ -8,7 +8,7 @@ import os
 import sys
 import time
 from datetime import date, datetime, timezone
-from uuid import uuid4
+from uuid import   UUID,uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -550,6 +550,251 @@ def test_reviewer_identity_binding_prevents_spoofing(
     )
     assert db_review is not None
     assert db_review.reviewer == reviewer_user.email
+
+def test_ai_review_result_appears_in_pending_queue(
+    db_session, reviewer_token, monkeypatch
+):
+    """AI-generated REVIEW results must appear in the pending review queue."""
+    headers = {"Authorization": f"Bearer {reviewer_token}"}
+
+    # 1. Create two independent Concord patients
+    patient_a = ConcordPatient(
+        first_name="Alice",
+        last_name="Example",
+        date_of_birth=date(1980, 1, 1),
+        gender="female",
+    )
+
+    patient_b = ConcordPatient(
+        first_name="Alice",
+        last_name="Example",
+        date_of_birth=date(1980, 1, 1),
+        gender="female",
+    )
+
+    db_session.add_all([patient_a, patient_b])
+    db_session.flush()
+
+    # 2. Create source records from two different hospitals
+    source_a_id = uuid4()
+    source_b_id = uuid4()
+
+    source_a = PatientSource(
+        source_record_id=source_a_id,
+        concord_patient_id=patient_a.concord_patient_id,
+        source_system="Hospital_A",
+        source_patient_id=f"A-{source_a_id}",
+    )
+
+    source_b = PatientSource(
+        source_record_id=source_b_id,
+        concord_patient_id=patient_b.concord_patient_id,
+        source_system="Hospital_B",
+        source_patient_id=f"B-{source_b_id}",
+    )
+
+    db_session.add_all([source_a, source_b])
+    db_session.commit()
+
+    # 3. Mock AI matching to return a REVIEW decision
+    def mock_run_patient_matching(patient_a, patient_b):
+        return {
+            "match_result": "REVIEW",
+            "confidence": 0.72,
+            "comparison": {
+                "first_name": {"match": True},
+                "date_of_birth": {"match": False},
+                "phone": {"match": None},
+            },
+            "llm_reason": "Conflicting identifiers require human review.",
+            "evidence": [
+                "First names match.",
+                "Date of birth differs.",
+            ],
+        }
+
+    monkeypatch.setattr(
+        "app.api.v1.matching.run_patient_matching",
+        mock_run_patient_matching,
+    )
+
+    # 4. Execute the actual FastAPI matching endpoint
+    matching_response = client.post(
+        "/api/v1/matching/run",
+        json={
+            "patient_a_id": str(source_a_id),
+            "patient_b_id": str(source_b_id),
+        },
+        headers=headers,
+    )
+
+    assert matching_response.status_code == 200
+
+    matching_data = matching_response.json()
+
+    assert matching_data["decision"] == "REVIEW"
+    assert matching_data["confidence"] == 0.72
+    assert matching_data["matched_fields"] == ["first_name"]
+    assert matching_data["conflicting_fields"] == ["date_of_birth"]
+
+    match_result_id = matching_data["match_result_id"]
+
+    # 5. Retrieve the actual pending review queue
+    pending_response = client.get(
+        "/api/v1/reviews/pending",
+        headers=headers,
+    )
+
+    assert pending_response.status_code == 200
+
+    pending_data = pending_response.json()
+
+    # 6. Verify that the AI-generated result appears in the queue
+    pending_item = next(
+        (
+            item
+            for item in pending_data["items"]
+            if item["match_result_id"] == match_result_id
+        ),
+        None,
+    )
+
+    assert pending_item is not None
+    assert pending_item["ai_decision"] == "REVIEW"
+    assert pending_item["confidence"] == 0.72
+    assert pending_item["concord_patient_id_a"] == str(
+        patient_a.concord_patient_id
+    )
+    assert pending_item["concord_patient_id_b"] == str(
+        patient_b.concord_patient_id
+    )
+    assert "Conflicting identifiers require human review." in (
+        pending_item["reason"]
+    )
+
+
+def test_human_feedback_submission_and_retrieval(
+    db_session, reviewer_token
+):
+    """Verify feedback can be submitted and retrieved for a completed review."""
+    headers = {"Authorization": f"Bearer {reviewer_token}"}
+
+    # 1. Create two independent patients
+    patient_a = ConcordPatient(
+        first_name="Alice",
+        last_name="Example",
+        date_of_birth=date(1980, 1, 1),
+        gender="female",
+    )
+
+    patient_b = ConcordPatient(
+        first_name="Alice",
+        last_name="Example",
+        date_of_birth=date(1980, 1, 1),
+        gender="female",
+    )
+
+    db_session.add_all([patient_a, patient_b])
+    db_session.flush()
+
+    # 2. Create source records
+    source_a_id = uuid4()
+    source_b_id = uuid4()
+
+    db_session.add_all([
+        PatientSource(
+            source_record_id=source_a_id,
+            concord_patient_id=patient_a.concord_patient_id,
+            source_system="Hospital_A",
+            source_patient_id=f"A-{source_a_id}",
+        ),
+        PatientSource(
+            source_record_id=source_b_id,
+            concord_patient_id=patient_b.concord_patient_id,
+            source_system="Hospital_B",
+            source_patient_id=f"B-{source_b_id}",
+        ),
+    ])
+
+    # 3. Create an AI REVIEW result
+    match_id = uuid4()
+
+    db_session.add(
+        MatchResult(
+            match_result_id=match_id,
+            source_a_record_id=source_a_id,
+            source_b_record_id=source_b_id,
+            decision="REVIEW",
+            confidence=0.72,
+            matched_fields=["first_name"],
+            conflicting_fields=["date_of_birth"],
+            reason="Conflicting identifiers require human review.",
+        )
+    )
+
+    db_session.commit()
+
+    # 4. Submit human decision (NO_MATCH)
+    decision_response = client.post(
+        f"/api/v1/reviews/{match_id}/decision",
+        json={
+            "human_decision": "NO_MATCH",
+            "correction": "Different patients based on date of birth.",
+        },
+        headers=headers,
+    )
+
+    assert decision_response.status_code == 200
+
+    review_id = decision_response.json()["review_id"]
+
+    # 5. Submit feedback for the completed review
+    feedback_response = client.post(
+        f"/api/v1/reviews/{review_id}/feedback",
+        json={
+            "feedback_type": "AI_ERROR",
+            "feedback_text": (
+                "The AI should give greater importance "
+                "to conflicting dates of birth."
+            ),
+        },
+        headers=headers,
+    )
+
+    assert feedback_response.status_code == 201
+
+    feedback_data = feedback_response.json()
+
+    assert feedback_data["review_id"] == review_id
+    assert feedback_data["feedback_type"] == "AI_ERROR"
+    assert feedback_data["feedback_text"] is not None
+
+    # 6. Retrieve feedback
+    retrieval_response = client.get(
+        f"/api/v1/reviews/{review_id}/feedback",
+        headers=headers,
+    )
+
+    assert retrieval_response.status_code == 200
+
+    retrieved_items = retrieval_response.json()["items"]
+
+    assert len(retrieved_items) == 1
+    assert retrieved_items[0]["feedback_id"] == feedback_data["feedback_id"]
+    assert retrieved_items[0]["feedback_type"] == "AI_ERROR"
+
+    # 7. Verify feedback persistence in the test database
+    stored_feedback = (
+        db_session.query(FeedbackRecord)
+        .filter(FeedbackRecord.review_id == UUID(review_id))
+        .first()
+    )
+
+    assert stored_feedback is not None
+    assert stored_feedback.feedback_text == (
+        "The AI should give greater importance "
+        "to conflicting dates of birth."
+    )
 
 
 # ---------------------------------------------------------------------------

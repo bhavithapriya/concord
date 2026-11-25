@@ -1,3 +1,4 @@
+
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -14,6 +15,7 @@ from app.schemas.matching import (
 )
 from app.services.ai_matching import run_patient_matching
 
+
 router = APIRouter(
     prefix="/matching",
     tags=["Matching"],
@@ -26,7 +28,7 @@ def run_matching(
     request: MatchingRequest,
     db: Session = Depends(get_db),
 ):
-    # Find source patient records (by source_record_id or concord_patient_id)
+    # Find source patient records by source_record_id or concord_patient_id
     patient_a = (
         db.query(PatientSource)
         .filter(
@@ -73,6 +75,7 @@ def run_matching(
     try:
         common_patient_a = db_patient_to_common_patient(db, patient_a)
         common_patient_b = db_patient_to_common_patient(db, patient_b)
+
     except LookupError as exc:
         raise HTTPException(
             status_code=404,
@@ -85,6 +88,7 @@ def run_matching(
             patient_a=common_patient_a,
             patient_b=common_patient_b,
         )
+
     except RuntimeError as exc:
         raise HTTPException(
             status_code=500,
@@ -94,21 +98,28 @@ def run_matching(
     # Save AI matching result
     match_result = MatchResult(
         match_result_id=uuid4(),
-        source_a_record_id=request.patient_a_id,
-        source_b_record_id=request.patient_b_id,
+
+        # Always store actual PatientSource foreign keys
+        source_a_record_id=patient_a.source_record_id,
+        source_b_record_id=patient_b.source_record_id,
+
         decision=result["match_result"],
         confidence=result["confidence"],
+
         matched_fields=[
             field
             for field, value in result["comparison"].items()
             if value["match"] is True
         ],
+
         conflicting_fields=[
             field
             for field, value in result["comparison"].items()
             if value["match"] is False
         ],
+
         terminology_mappings=[],
+
         reason="; ".join(
             [result["llm_reason"], *result["evidence"]]
             if result["llm_reason"]
@@ -117,16 +128,16 @@ def run_matching(
     )
 
     try:
-      db.add(match_result)
-      db.commit()
-      db.refresh(match_result)
+        db.add(match_result)
+        db.commit()
+        db.refresh(match_result)
 
     except Exception as exc:
-      db.rollback()
-      raise HTTPException(
-        status_code=500,
-        detail="Failed to save matching result",
-    ) from exc
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to save matching result",
+        ) from exc
 
     return MatchingResponse(
         match_result_id=match_result.match_result_id,
@@ -140,6 +151,7 @@ def run_matching(
         reason=match_result.reason,
     )
 
+
 @router.post("/test-result", response_model=MatchingResponse)
 def create_test_match_result(
     request: MatchingRequest,
@@ -147,12 +159,17 @@ def create_test_match_result(
 ):
     source_a_records = (
         db.query(PatientSource)
-        .filter(PatientSource.concord_patient_id == request.patient_a_id)
+        .filter(
+            PatientSource.concord_patient_id == request.patient_a_id
+        )
         .all()
     )
+
     source_b_records = (
         db.query(PatientSource)
-        .filter(PatientSource.concord_patient_id == request.patient_b_id)
+        .filter(
+            PatientSource.concord_patient_id == request.patient_b_id
+        )
         .all()
     )
 
@@ -194,12 +211,9 @@ def create_test_match_result(
         reason="Test match result created for Human Review workflow.",
     )
 
-    
     db.add(match_result)
     db.commit()
     db.refresh(match_result)
-    
-    
 
     return MatchingResponse(
         match_result_id=match_result.match_result_id,
