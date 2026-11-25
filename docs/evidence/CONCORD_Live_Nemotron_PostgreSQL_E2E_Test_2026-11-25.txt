@@ -1,0 +1,158 @@
+﻿CONCORD — LIVE NEMOTRON + FASTAPI + POSTGRESQL
+END-TO-END POSITIVE MATCH TEST EVIDENCE
+
+Test Date: 25 November 2026
+Test Type: Live API and PostgreSQL integration
+Test Case: Cross-hospital positive patient match
+
+1. TEST OBJECTIVE
+Verify that Concord can authenticate an API request, process two
+cross-hospital patient source records through its live AI matching
+workflow, return a matching decision, and persist the result in
+PostgreSQL.
+
+2. TEST INPUTS
+Hospital A Source Record UUID:
+0965797e-7f02-48c3-97fe-9227603f6b85
+
+Hospital B Source Record UUID:
+b919c456-b039-46dd-b07c-f7296e4267f9
+
+The records belonged to different Concord patient identities before
+the matching request.
+
+Pre-test database check:
+No existing match_results record was found for this pair.
+
+3. AUTHENTICATION
+Endpoint: POST /api/v1/auth/login
+HTTP Status: 200
+Result: Authentication successful.
+JWT: Obtained successfully; token intentionally excluded.
+
+4. LIVE MATCHING API
+Endpoint: POST /api/v1/matching/run
+HTTP Status: 200
+
+API Result:
+Decision: MATCH
+Confidence: 0.99
+Matched Fields:
+- first_name
+- last_name
+- middle_name
+- date_of_birth
+- gender
+- phone
+- email
+- address
+- postal_code
+
+Conflicting Fields: None
+
+Match Result UUID:
+1cd3a042-5b53-4bbc-9d2c-d6daaef3a7e6
+
+AI Reasoning Summary:
+The returned explanation identified agreement across the core
+demographic identifiers and interpreted clinical differences as
+consistent with different healthcare encounters over time.
+
+5. POSTGRESQL PERSISTENCE VERIFICATION
+Database: concord_db
+Table: match_results
+
+Read-back Result: FOUND
+
+Persisted Match Result UUID:
+1cd3a042-5b53-4bbc-9d2c-d6daaef3a7e6
+
+Persisted Hospital A Source UUID:
+0965797e-7f02-48c3-97fe-9227603f6b85
+
+Persisted Hospital B Source UUID:
+b919c456-b039-46dd-b07c-f7296e4267f9
+
+Persisted Decision: MATCH
+Persisted Confidence: 0.99
+
+Database Created At:
+2026-11-25 16:17:15.211471
+
+The API-generated result UUID, source record UUIDs, decision, and
+confidence matched the independently retrieved PostgreSQL row.
+
+6. EXECUTION PATH VERIFIED
+
+Hospital A and Hospital B source records
+        |
+        v
+FastAPI authentication
+        |
+        v
+POST /api/v1/matching/run
+        |
+        v
+LangGraph matching workflow
+        |
+        v
+Configured Nemotron/OpenRouter AI integration
+        |
+        v
+AI matching decision
+        |
+        v
+FastAPI response
+        |
+        v
+PostgreSQL MatchResult commit
+        |
+        v
+Independent PostgreSQL read-back
+
+7. TEST OUTCOME
+
+Authentication: PASS
+Live matching API: PASS
+Positive match decision returned: PASS
+PostgreSQL persistence: PASS
+Independent database read-back: PASS
+API/database result consistency: PASS
+
+Overall:
+LIVE POSITIVE-MATCH API-TO-DATABASE INTEGRATION VERIFIED
+FOR THIS TEST CASE.
+
+8. SCOPE AND LIMITATIONS
+
+- This evidence covers one successful positive-match test case.
+- It does not establish performance across all matching scenarios.
+- It does not establish production readiness.
+- Human review approval and identity merging were not performed
+  or verified by this test.
+- Negative-match and ambiguous-match scenarios require separate
+  verification.
+- Feedback storage and feedback-driven model improvement are
+  separate capabilities and are not verified here.
+- Credentials, access tokens, API keys, and patient demographics
+  are intentionally excluded.
+
+9. REPRODUCIBILITY
+
+Repository: concord
+Branch at time of recording: develop
+
+Matching endpoint:
+POST /api/v1/matching/run
+
+Database verification:
+SELECT match_result_id, source_a_record_id, source_b_record_id,
+       decision, confidence, created_at
+FROM match_results
+WHERE match_result_id =
+      '1cd3a042-5b53-4bbc-9d2c-d6daaef3a7e6';
+
+Evidence classification:
+Live integration test evidence — positive-match scenario.
+
+END OF EVIDENCE
