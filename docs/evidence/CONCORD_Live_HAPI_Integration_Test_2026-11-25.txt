@@ -1,0 +1,87 @@
+﻿CONCORD — LIVE HAPI FHIR INTEGRATION TEST EVIDENCE
+==================================================
+
+Date: 25 November 2026
+Project: Concord
+Component: FHIR Interoperability
+Test Type: Live HAPI FHIR Integration Tests
+
+1. ENVIRONMENT
+--------------
+
+Operating System: Windows
+Python: 3.14.7
+Pytest: 9.1.1
+HAPI FHIR Server: 8.12.0
+FHIR Version: R4 (4.0.1)
+Server URL: http://localhost:8080/fhir
+Metadata Endpoint: http://localhost:8080/fhir/metadata
+
+HAPI CapabilityStatement was successfully retrieved before
+executing the integration tests.
+
+2. TEST COMMAND
+---------------
+
+.\.venv\Scripts\python.exe -m pytest tests -k hapi -v -m integration
+
+3. TEST RESULTS
+---------------
+
+Total tests selected: 8
+Passed: 8
+Failed: 0
+Skipped: 0
+Deselected: 134
+Warnings: 1
+Execution time: 7.83 seconds
+
+4. TEST CASES
+-------------
+
+[PASS] test_create_fhir_bundle_in_hapi
+[PASS] test_create_condition_in_hapi
+[PASS] test_create_medication_request_in_hapi
+[PASS] test_create_observation_in_hapi
+[PASS] test_create_blood_pressure_observation_in_hapi
+[PASS] test_create_and_get_patient_in_hapi
+[PASS] test_execute_fhir_transaction_bundle
+[PASS] test_fhir_transaction_atomicity
+
+5. VERIFIED CAPABILITIES
+------------------------
+
+- Live connection to HAPI FHIR server.
+- FHIR Bundle submission.
+- Condition resource creation.
+- MedicationRequest resource creation.
+- Observation resource creation.
+- Blood pressure Observation creation.
+- Patient creation and GET read-back.
+- FHIR transaction Bundle execution.
+- Transaction atomicity test.
+
+6. WARNING
+----------
+
+One DeprecationWarning was reported by Starlette:
+The anyio.abc.BlockingPortal alias is deprecated.
+It recommends anyio.from_thread.BlockingPortal instead.
+
+This warning did not cause any test failures.
+
+7. CONCLUSION
+-------------
+
+All 8 selected live HAPI FHIR integration tests passed.
+
+This provides test evidence for live FHIR resource submission,
+Patient read-back, transaction Bundle execution, and transaction
+atomicity against the local HAPI FHIR R4 server.
+
+SCOPE LIMITATION:
+These tests do not independently establish completion of the
+entire Hospital A → Concord → Hospital B workflow or production
+readiness.
+
+Evidence source: Pytest terminal output captured on 25 November 2026.
