@@ -796,6 +796,215 @@ def test_human_feedback_submission_and_retrieval(
         "to conflicting dates of birth."
     )
 
+def test_ai_no_match_result_persists_correctly(
+    db_session, reviewer_token, monkeypatch
+):
+    """Verify AI-generated NO_MATCH results are returned and persisted correctly."""
+    headers = {"Authorization": f"Bearer {reviewer_token}"}
+
+    # 1. Create two independent Concord patients with conflicting identifiers
+    patient_a = ConcordPatient(
+        first_name="Alice",
+        last_name="Example",
+        date_of_birth=date(1980, 1, 1),
+        gender="female",
+    )
+
+    patient_b = ConcordPatient(
+        first_name="Bob",
+        last_name="Different",
+        date_of_birth=date(1995, 5, 15),
+        gender="male",
+    )
+
+    db_session.add_all([patient_a, patient_b])
+    db_session.flush()
+
+    # 2. Create source records from two different hospitals
+    source_a_id = uuid4()
+    source_b_id = uuid4()
+
+    db_session.add_all([
+        PatientSource(
+            source_record_id=source_a_id,
+            concord_patient_id=patient_a.concord_patient_id,
+            source_system="Hospital_A",
+            source_patient_id=f"A-{source_a_id}",
+        ),
+        PatientSource(
+            source_record_id=source_b_id,
+            concord_patient_id=patient_b.concord_patient_id,
+            source_system="Hospital_B",
+            source_patient_id=f"B-{source_b_id}",
+        ),
+    ])
+    db_session.commit()
+
+    # 3. Mock AI matching to return NO_MATCH
+    def mock_run_patient_matching(patient_a, patient_b):
+        return {
+            "match_result": "NO_MATCH",
+            "confidence": 0.97,
+            "comparison": {
+                "first_name": {"match": False},
+                "last_name": {"match": False},
+                "date_of_birth": {"match": False},
+                "gender": {"match": False},
+            },
+            "llm_reason": "Multiple demographic identifiers conflict.",
+            "evidence": [
+                "First and last names differ.",
+                "Dates of birth differ.",
+                "Gender values differ.",
+            ],
+        }
+
+    monkeypatch.setattr(
+        "app.api.v1.matching.run_patient_matching",
+        mock_run_patient_matching,
+    )
+
+    # 4. Execute the actual FastAPI matching endpoint
+    response = client.post(
+        "/api/v1/matching/run",
+        json={
+            "patient_a_id": str(source_a_id),
+            "patient_b_id": str(source_b_id),
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    # 5. Verify the API response
+    assert result["decision"] == "NO_MATCH"
+    assert result["confidence"] == 0.97
+    assert set(result["conflicting_fields"]) == {
+        "first_name", "last_name", "date_of_birth", "gender"
+    }
+    assert result["matched_fields"] == []
+
+    # 6. Verify the result was persisted in the database
+    stored_result = (
+        db_session.query(MatchResult)
+        .filter(
+            MatchResult.match_result_id == UUID(result["match_result_id"])
+        )
+        .first()
+    )
+
+    assert stored_result is not None
+    assert stored_result.decision == "NO_MATCH"
+    assert stored_result.confidence == 0.97
+    assert set(stored_result.conflicting_fields) == {
+        "first_name", "last_name", "date_of_birth", "gender"
+    }
+    assert stored_result.matched_fields == []
+
+def test_ai_match_result_persists_correctly(
+    db_session, reviewer_token, monkeypatch
+):
+    """Verify AI-generated MATCH results are returned and persisted correctly."""
+    headers = {"Authorization": f"Bearer {reviewer_token}"}
+
+    # 1. Create two independent Concord patients
+    patient_a = ConcordPatient(
+        first_name="Alice",
+        last_name="Example",
+        date_of_birth=date(1980, 1, 1),
+        gender="female",
+    )
+
+    patient_b = ConcordPatient(
+        first_name="Alice",
+        last_name="Example",
+        date_of_birth=date(1980, 1, 1),
+        gender="female",
+    )
+
+    db_session.add_all([patient_a, patient_b])
+    db_session.flush()
+
+    # 2. Create source records from two different hospitals
+    source_a_id = uuid4()
+    source_b_id = uuid4()
+
+    db_session.add_all([
+        PatientSource(
+            source_record_id=source_a_id,
+            concord_patient_id=patient_a.concord_patient_id,
+            source_system="Hospital_A",
+            source_patient_id=f"A-{source_a_id}",
+        ),
+        PatientSource(
+            source_record_id=source_b_id,
+            concord_patient_id=patient_b.concord_patient_id,
+            source_system="Hospital_B",
+            source_patient_id=f"B-{source_b_id}",
+        ),
+    ])
+    db_session.commit()
+
+    # 3. Mock AI matching to return MATCH
+    def mock_run_patient_matching(patient_a, patient_b):
+        return {
+            "match_result": "MATCH",
+            "confidence": 0.98,
+            "comparison": {
+                "first_name": {"match": True},
+                "last_name": {"match": True},
+                "date_of_birth": {"match": True},
+                "gender": {"match": True},
+            },
+            "llm_reason": "All key demographic identifiers match.",
+            "evidence": ["Names, date of birth, and gender match."],
+        }
+
+    monkeypatch.setattr(
+        "app.api.v1.matching.run_patient_matching",
+        mock_run_patient_matching,
+    )
+
+    # 4. Execute the actual FastAPI matching endpoint
+    response = client.post(
+        "/api/v1/matching/run",
+        json={
+            "patient_a_id": str(source_a_id),
+            "patient_b_id": str(source_b_id),
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+
+    result = response.json()
+
+    # 5. Verify the API response
+    assert result["decision"] == "MATCH"
+    assert result["confidence"] == 0.98
+    assert set(result["matched_fields"]) == {
+        "first_name", "last_name", "date_of_birth", "gender"
+    }
+    assert result["conflicting_fields"] == []
+
+    # 6. Verify the result was persisted in the database
+    stored_result = (
+        db_session.query(MatchResult)
+        .filter(
+            MatchResult.match_result_id == UUID(result["match_result_id"])
+        )
+        .first()
+    )
+
+    assert stored_result is not None
+    assert stored_result.decision == "MATCH"
+    assert stored_result.confidence == 0.98
+    assert set(stored_result.matched_fields) == {
+        "first_name", "last_name", "date_of_birth", "gender"
+    }
+    assert stored_result.conflicting_fields == []
 
 # ---------------------------------------------------------------------------
 # STEP 4: TAMPER-EVIDENT AUDIT TRAIL TESTS
