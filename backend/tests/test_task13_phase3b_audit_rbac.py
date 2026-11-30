@@ -164,7 +164,7 @@ def test_ordinary_reviewer_access_to_audit_list_forbidden(reviewer_token):
     headers = {"Authorization": f"Bearer {reviewer_token}"}
     resp = client.get("/api/v1/audit/", headers=headers)
     assert resp.status_code == 403
-    assert "administrator" in resp.json()["detail"].lower()
+    assert "not permitted" in resp.json()["detail"].lower()
 
 
 def test_ordinary_reviewer_access_to_audit_verify_forbidden(reviewer_token):
@@ -172,7 +172,7 @@ def test_ordinary_reviewer_access_to_audit_verify_forbidden(reviewer_token):
     headers = {"Authorization": f"Bearer {reviewer_token}"}
     resp = client.get("/api/v1/audit/verify", headers=headers)
     assert resp.status_code == 403
-    assert "administrator" in resp.json()["detail"].lower()
+    assert "not permitted" in resp.json()["detail"].lower()
 
 
 def test_administrator_access_to_audit_list_allowed(admin_token):

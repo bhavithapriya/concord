@@ -12,7 +12,7 @@ from dotenv import load_dotenv
 
 from app.core.database import get_db
 from app.core.password import hash_password, verify_password
-from app.models.user import User
+from app.models.user import VALID_ROLES, User
 
 load_dotenv()
 
@@ -106,6 +106,34 @@ async def get_current_active_user(
     return current_user
 
 
+def _resolve_user_role(user: object) -> str:
+    if getattr(user, "is_admin", False):
+        return "Administrator"
+    role = getattr(user, "role", None)
+    if role in VALID_ROLES:
+        return role
+    if role is None:
+        return "Clinical Reviewer"
+    return "Unrecognized"
+
+
+def require_roles(*allowed_roles: str):
+    """Dependency factory enforcing that the authenticated user holds one of allowed_roles."""
+
+    async def _role_guard(
+        current_user: Annotated[User, Depends(get_current_active_user)],
+    ) -> User:
+        role = _resolve_user_role(current_user)
+        if role not in allowed_roles:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Role '{role}' is not permitted for this operation.",
+            )
+        return current_user
+
+    return _role_guard
+
+
 async def get_current_admin_user(
     current_user: Annotated[User, Depends(get_current_active_user)],
 ) -> User:
@@ -113,7 +141,7 @@ async def get_current_admin_user(
 
     Ordinary reviewers / non-admins are rejected with HTTP 403 Forbidden.
     """
-    if not current_user.is_admin:
+    if _resolve_user_role(current_user) != "Administrator":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Administrator privileges required",

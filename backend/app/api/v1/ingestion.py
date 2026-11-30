@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import get_current_active_user
+from app.core.security import require_roles
 from app.schemas.ingestion import IngestionResponse
 from app.services.ingestion import (
     MAX_UPLOAD_BYTES,
@@ -15,7 +15,11 @@ from app.services.ingestion import (
 router = APIRouter(
     prefix="/ingestion",
     tags=["Ingestion"],
-    dependencies=[Depends(get_current_active_user)],
+    dependencies=[
+        Depends(
+            require_roles("Administrator", "Interoperability Operator")
+        )
+    ],
 )
 
 

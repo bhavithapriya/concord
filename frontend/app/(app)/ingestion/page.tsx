@@ -5,7 +5,8 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
 import { Status } from "@/components/ui/Status";
-import { api } from "@/lib/api";
+import Link from "next/link";
+import { api, isMock } from "@/lib/api";
 import { saveBlob, saveCsv } from "@/lib/download";
 import { FIELDS, OUT_HEAD, fhirBundle, guessMap, mapped, maskCell, outRows, parseFile, profile, runDataset, sampleRows, type Dataset, type FieldKey, type Row } from "@/lib/ingest";
 import { useStore } from "@/lib/store";
@@ -95,6 +96,10 @@ export default function IngestionPage() {
         <div className="border-t border-line p-3"><h3 className="mb-2 font-semibold">Generated source mappings</h3><div className="overflow-x-auto"><table className="w-full text-[13px]"><thead><tr>{["Source patient ID", "Concord patient ID", "Source record ID"].map((x) => <th key={x} className="th">{x}</th>)}</tr></thead><tbody>{response.records.slice(0, 20).map((x) => <tr key={x.source_record_id}><td className="td">{x.source_patient_id}</td><td className="td">{x.concord_patient_id}</td><td className="td break-all">{x.source_record_id}</td></tr>)}</tbody></table></div>{response.records.length > 20 && <p className="mt-2 text-xs text-mute">{response.records.length - 20} more mappings are available in the API response.</p>}</div>
         {(response.errors.length > 0 || response.validation_warnings.length > 0) && <div className="border-t border-line p-3"><h3 className="mb-2 font-semibold">Validation issues</h3><ul className="space-y-2">{[...response.errors, ...response.validation_warnings].slice(0, 20).map((issue, i) => <li key={`${issue.record_number}-${issue.field}-${i}`} className="text-sm"><Status tone={i < response.errors.length ? "err" : "warn"}>{i < response.errors.length ? "Error" : "Warning"}</Status> Record {issue.record_number} · {issue.field}: {issue.message}</li>)}</ul></div>}
         <p className="border-t border-line p-3 text-xs text-mute">Downloads below are browser-side preview/export data; only the backend results above confirm database ingestion.</p>
+        <div className="flex flex-wrap items-center gap-2 border-t border-line p-3.5">
+          <Link href="/patients" className="btn btn-primary">View patients</Link>
+          <Link href="/resolution" className="btn">Run identity resolution</Link>
+        </div>
         {r && <div className="flex flex-wrap items-center gap-2 border-t border-line p-3.5"><b className="mr-2">Preview exports</b><button className="btn btn-primary" onClick={() => dl("csv")}>CSV</button><button className="btn" onClick={() => dl("xlsx")}>Excel</button><button className="btn" onClick={() => dl("json")}>JSON</button><button className="btn" onClick={() => dl("fhir")}>FHIR Patient bundle</button>{r.bad.length > 0 && <button className="btn" onClick={() => dl("issues")}>Issues report (CSV)</button>}</div>}</>;
     }
     if (busy) return <div role="status" className="p-8 text-center"><h3 className="text-base font-semibold">Uploading {d.name} to the backend</h3><div role="progressbar" aria-label="Backend ingestion progress" aria-valuenow={pr} aria-valuemin={0} aria-valuemax={100} className="mx-auto my-3 h-2 max-w-sm rounded bg-line"><i className="block h-full rounded bg-action transition-[width]" style={{ width: `${pr}%` }} /></div><p>{pr}%</p></div>;
@@ -109,7 +114,12 @@ export default function IngestionPage() {
         {reading ? <div role="status" className="p-8 text-center text-mute">Reading file…</div> :
           <label onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); void pick(e.dataTransfer.files[0]); }} className={clsx("m-4 block cursor-pointer rounded-lg border-2 border-dashed p-7 text-center text-mute focus-within:border-action hover:border-action", over ? "border-action bg-infobg" : "border-line")}>
             <input type="file" accept=".csv,.xlsx,.json" className="sr-only" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} /><b className="text-ink">Choose a file or drop it here</b><br />CSV, Excel (.xlsx) or JSON · up to 5 MB</label>}
-        <p className="p-4 pt-0 text-xs text-mute">Files are read in your browser only and are not sent anywhere in this version, so use synthetic data. In production, uploads go to the server, which checks and parses them in isolation. <button className="btn ml-2" onClick={sample}>Use sample data</button></p>
+        <p className="p-4 pt-0 text-xs text-mute">
+          {isMock
+            ? "Demo mode: files are read in your browser only and are not sent to a server. "
+            : "Files are previewed, profiled, and validated locally first; clicking Upload and ingest in Step 5 sends the original file to FastAPI for PostgreSQL persistence (Hospital A CSV or Hospital B JSON). "}
+          <button className="btn ml-2" onClick={sample}>Use sample data</button>
+        </p>
       </section>
       <section className="panel mb-4"><div className="flex justify-between border-b border-line p-3.5"><h2 className="font-semibold">Datasets</h2><span className="text-xs text-mute">{datasets.length} in this session</span></div>
         {datasets.length === 0 ? <EmptyState title="No datasets yet." hint="Upload a file or use sample data to begin." /> : <div className="overflow-x-auto"><table className="w-full text-[13px]"><thead><tr>{["Name", "Hospital", "Format", "Size", "Records", "Added", "Status", ""].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr></thead>

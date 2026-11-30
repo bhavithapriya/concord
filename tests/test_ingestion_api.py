@@ -1,6 +1,7 @@
 import json
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi import Depends
@@ -63,7 +64,11 @@ def api_client():
 
     def override_authenticated_user(db: Session = Depends(get_db)):
         db.execute(select(1))
-        return object()
+        return SimpleNamespace(
+            is_active=True,
+            is_admin=False,
+            role="Interoperability Operator",
+        )
 
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_current_active_user] = override_authenticated_user

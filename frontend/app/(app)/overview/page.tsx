@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -10,6 +11,8 @@ import { Status } from "@/components/ui/Status";
 
 import { api } from "@/lib/api";
 import type { DashboardSummary, SystemHealth } from "@/lib/api";
+import { canAccessRoute } from "@/lib/rbac";
+import { useStore } from "@/lib/store";
 
 const fhirResourceLabels: Record<string, string> = {
   Patient: "Patients",
@@ -32,6 +35,7 @@ const fhirResourceTypes = [
 ];
 
 export default function OverviewPage() {
+  const { user } = useStore();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -100,21 +104,25 @@ export default function OverviewPage() {
       label: "Total patients",
       value: summary?.patients.total ?? 0,
       description: "Registered Concord patients",
+      href: "/patients",
     },
     {
       label: "Source records",
       value: summary?.sources.total ?? 0,
       description: "Across connected hospitals",
+      href: "/resolution",
     },
     {
       label: "Pending reviews",
       value: summary?.reviews.pending ?? 0,
       description: "Awaiting human review",
+      href: "/review",
     },
     {
       label: "Clinical records",
       value: summary?.clinical_records.total ?? 0,
       description: "Stored PostgreSQL clinical records",
+      href: "/fhir/transformation",
     },
   ];
 
@@ -205,29 +213,45 @@ export default function OverviewPage() {
           DASHBOARD KPI CARDS
       ================================================= */}
 
-      <dl className="panel mb-4 grid grid-cols-2 lg:grid-cols-4">
-        {kpis.map((kpi) => (
-          <div
-            key={kpi.label}
-            className="border-b border-r border-line p-4 last:border-r-0 lg:border-b-0"
-          >
-            <dt className="text-xs text-mute">
-              {kpi.label}
-            </dt>
+      <dl className="panel animate-fade-in mb-4 grid grid-cols-2 lg:grid-cols-4">
+        {kpis.map((kpi) => {
+          const allowed = canAccessRoute(user?.role, kpi.href);
+          const content = (
+            <>
+              <dt className="text-xs text-mute">
+                {kpi.label}
+              </dt>
 
-            <dd className="text-2xl font-semibold">
-              {loading ? (
-                <span className="text-mute">...</span>
-              ) : (
-                kpi.value.toLocaleString("en-IN")
-              )}
-            </dd>
+              <dd className="text-2xl font-semibold">
+                {loading ? (
+                  <span className="text-mute">...</span>
+                ) : (
+                  kpi.value.toLocaleString("en-IN")
+                )}
+              </dd>
 
-            <div className="text-xs text-mute">
-              {kpi.description}
+              <div className="text-xs text-mute">
+                {kpi.description}
+              </div>
+            </>
+          );
+          return allowed ? (
+            <Link
+              key={kpi.label}
+              href={kpi.href}
+              className="block border-b border-r border-line p-4 transition-colors duration-150 last:border-r-0 hover:bg-canvas lg:border-b-0"
+            >
+              {content}
+            </Link>
+          ) : (
+            <div
+              key={kpi.label}
+              className="border-b border-r border-line p-4 last:border-r-0 lg:border-b-0"
+            >
+              {content}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </dl>
 
       {/* =================================================
@@ -285,7 +309,7 @@ export default function OverviewPage() {
 
                         <div className="h-2 overflow-hidden rounded-full bg-line">
                           <div
-                            className="h-full rounded-full bg-accent"
+                            className="h-full rounded-full bg-accent transition-[width] duration-500 ease-out"
                             style={{
                               width: `${percentage}%`,
                             }}

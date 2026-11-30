@@ -14,13 +14,13 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from app.core.audit import get_audit_events, verify_audit_integrity
-from app.core.security import get_current_admin_user
+from app.core.security import require_roles
 from app.models.user import User
 
 router = APIRouter(
     prefix="/audit",
     tags=["Audit"],
-    dependencies=[Depends(get_current_admin_user)],
+    dependencies=[Depends(require_roles("Administrator", "Auditor"))],
 )
 
 
@@ -50,7 +50,7 @@ def list_audit_events(
     user: str | None = Query(default=None, description="Filter by user email/identifier"),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
-    admin_user: User = Depends(get_current_admin_user),
+    current_user: User = Depends(require_roles("Administrator", "Auditor")),
 ):
     """Admin-only: Retrieve tamper-evident audit events (newest first).
     
@@ -66,7 +66,7 @@ def list_audit_events(
 
 @router.get("/verify", response_model=AuditVerificationResponse)
 def verify_audit_log_integrity(
-    admin_user: User = Depends(get_current_admin_user),
+    current_user: User = Depends(require_roles("Administrator", "Auditor")),
 ):
     """Admin-only: Verify cryptographic hash-chain integrity of the audit trail.
     

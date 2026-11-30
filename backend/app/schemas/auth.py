@@ -1,6 +1,14 @@
 import re
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+RoleType = Literal[
+    "Administrator",
+    "Clinical Reviewer",
+    "Interoperability Operator",
+    "Auditor",
+]
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -37,6 +45,7 @@ class UserRead(BaseModel):
     email: str
     is_active: bool
     is_admin: bool
+    role: RoleType = "Clinical Reviewer"
 
 
 class LoginRequest(BaseModel):

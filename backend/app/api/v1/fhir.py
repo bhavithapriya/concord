@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit_event
 from app.core.database import get_db
-from app.core.security import get_current_active_user
+from app.core.security import require_roles
 from app.models.match_result import MatchResult
 from app.models.patient import ConcordPatient
 from app.models.patient_source import PatientSource
@@ -33,7 +33,7 @@ from app.schemas.fhir import FhirConversionResponse
 router = APIRouter(
     prefix="/fhir",
     tags=["FHIR"],
-    dependencies=[Depends(get_current_active_user)],
+    dependencies=[Depends(require_roles("Administrator", "Interoperability Operator"))],
 )
 
 

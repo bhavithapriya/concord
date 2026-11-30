@@ -482,3 +482,302 @@ def test_review_to_feedback_workflow(queue_session, monkeypatch):
         "The conflicting phone number was reviewed."
     )
 
+
+
+def test_ai_no_match_cannot_be_submitted_for_human_match(monkeypatch):
+    merge_called = False
+
+    def mock_merge(*_args):
+        nonlocal merge_called
+        merge_called = True
+        return uuid4()
+
+    monkeypatch.setattr(
+        reviews_api,
+        "apply_reviewed_identity_decision",
+        mock_merge,
+    )
+
+    match_result_id = uuid4()
+    match_result = SimpleNamespace(
+        match_result_id=match_result_id,
+        source_a_record_id=uuid4(),
+        source_b_record_id=uuid4(),
+        decision="NO_MATCH",
+    )
+    db = FakeSession(match_result=match_result)
+
+    with pytest.raises(HTTPException) as exc_info:
+        submit_review(
+            match_result_id,
+            ReviewRequest(human_decision="MATCH"),
+            db,
+            current_user=SimpleNamespace(email="reviewer@example.test"),
+        )
+
+    assert exc_info.value.status_code == 409
+    assert merge_called is False
+    assert db.commit_count == 0
+
+
+def test_existing_human_no_match_cannot_be_changed_to_match(monkeypatch):
+    merge_called = False
+
+    def mock_merge(*_args):
+        nonlocal merge_called
+        merge_called = True
+        return uuid4()
+
+    monkeypatch.setattr(
+        reviews_api,
+        "apply_reviewed_identity_decision",
+        mock_merge,
+    )
+
+    match_result_id = uuid4()
+    match_result = SimpleNamespace(
+        match_result_id=match_result_id,
+        source_a_record_id=uuid4(),
+        source_b_record_id=uuid4(),
+        decision="NO_MATCH",
+    )
+    existing_review = SimpleNamespace(
+        review_id=uuid4(),
+        match_result_id=match_result_id,
+        ai_decision="REVIEW",
+        human_decision="NO_MATCH",
+        correction="Identifiers conflict",
+        final_decision="NO_MATCH",
+        reviewer="reviewer1@example.test",
+        reviewed_at=datetime.now(),
+    )
+    db = FakeSession(
+        match_result=match_result,
+        review=existing_review,
+    )
+
+    with pytest.raises(HTTPException) as exc_info:
+        submit_review(
+            match_result_id,
+            ReviewRequest(human_decision="MATCH"),
+            db,
+            current_user=SimpleNamespace(email="reviewer2@example.test"),
+        )
+
+    assert exc_info.value.status_code == 409
+    assert merge_called is False
+    assert existing_review.human_decision == "NO_MATCH"
+    assert match_result.decision == "NO_MATCH"
+    assert db.commit_count == 0
+
+
+def test_unique_match_result_id_constraint_in_database():
+    """Verify that the database schema enforces UNIQUE on match_result_id in review_records."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.exc import IntegrityError
+    from app.core.base import Base
+    from app.models.match_result import MatchResult
+    from app.models.patient import ConcordPatient
+    from app.models.patient_source import PatientSource
+    from sqlalchemy.dialects.postgresql import JSONB
+    from sqlalchemy.ext.compiler import compiles
+
+    @compiles(JSONB, "sqlite")
+    def compile_jsonb_sqlite(type_, compiler, **kw):
+        return "JSON"
+
+    engine = create_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(
+        engine,
+        tables=[
+            ConcordPatient.__table__,
+            PatientSource.__table__,
+            MatchResult.__table__,
+            ReviewRecord.__table__,
+        ],
+    )
+
+    with Session(engine) as session:
+        match_id = uuid4()
+        patient_a = ConcordPatient(first_name="A", last_name="B", gender="female")
+        patient_b = ConcordPatient(first_name="C", last_name="D", gender="male")
+        session.add_all([patient_a, patient_b])
+        session.flush()
+
+        source_a = PatientSource(
+            concord_patient_id=patient_a.concord_patient_id,
+            source_system="hospital_a",
+            source_patient_id="PAT-A",
+        )
+        source_b = PatientSource(
+            concord_patient_id=patient_b.concord_patient_id,
+            source_system="hospital_b",
+            source_patient_id="PAT-B",
+        )
+        session.add_all([source_a, source_b])
+        session.flush()
+
+        mr = MatchResult(
+            match_result_id=match_id,
+            source_a_record_id=source_a.source_record_id,
+            source_b_record_id=source_b.source_record_id,
+            decision="REVIEW",
+            confidence=0.5,
+            matched_fields=[],
+            conflicting_fields=[],
+            terminology_mappings=[],
+        )
+        session.add(mr)
+        session.flush()
+
+        # Insert first review record
+        rev1 = ReviewRecord(
+            review_id=uuid4(),
+            match_result_id=match_id,
+            ai_decision="REVIEW",
+            human_decision="MATCH",
+        )
+        session.add(rev1)
+        session.commit()
+
+        # Attempt to insert a second review record for the same match_result_id
+        rev2 = ReviewRecord(
+            review_id=uuid4(),
+            match_result_id=match_id,
+            ai_decision="REVIEW",
+            human_decision="NO_MATCH",
+        )
+        session.add(rev2)
+        with pytest.raises(IntegrityError):
+            session.commit()
+
+
+def test_submit_review_integrity_error_rolls_back_and_returns_409(monkeypatch):
+    """Verify that IntegrityError during review commit triggers rollback and returns HTTP 409."""
+    from sqlalchemy.exc import IntegrityError
+
+    match_result_id = uuid4()
+    match_result = SimpleNamespace(
+        match_result_id=match_result_id,
+        source_a_record_id=uuid4(),
+        source_b_record_id=uuid4(),
+        decision="REVIEW",
+    )
+
+    class IntegrityFailingSession(FakeSession):
+        def commit(self):
+            raise IntegrityError("duplicate key value violates unique constraint", params={}, orig=None)
+
+    db = IntegrityFailingSession(match_result=match_result)
+
+    with pytest.raises(HTTPException) as exc_info:
+        submit_review(
+            match_result_id,
+            ReviewRequest(human_decision="NO_MATCH"),
+            db,
+            current_user=SimpleNamespace(email="reviewer@example.test"),
+        )
+
+    assert exc_info.value.status_code == 409
+    assert "Another review submission for this match result has already been processed" in exc_info.value.detail
+    assert match_result.decision == "REVIEW"  # rolled back to original
+
+
+def test_submit_review_repeated_identical_match_is_idempotent_without_second_merge(monkeypatch):
+    """Verify that repeating an identical completed MATCH decision does NOT invoke identity resolution again."""
+    merge_call_count = 0
+
+    def mock_merge(*_args):
+        nonlocal merge_call_count
+        merge_call_count += 1
+        return uuid4()
+
+    monkeypatch.setattr(
+        reviews_api,
+        "apply_reviewed_identity_decision",
+        mock_merge,
+    )
+
+    match_result_id = uuid4()
+    existing_patient_id = uuid4()
+    match_result = SimpleNamespace(
+        match_result_id=match_result_id,
+        source_a_record_id=uuid4(),
+        source_b_record_id=uuid4(),
+        decision="MATCH",
+    )
+    existing_review = SimpleNamespace(
+        review_id=uuid4(),
+        match_result_id=match_result_id,
+        ai_decision="REVIEW",
+        human_decision="MATCH",
+        correction=None,
+        final_decision="MATCH",
+        reviewer="first_reviewer@example.test",
+        reviewed_at=datetime.now(),
+    )
+
+    class SourceQuerySession(FakeSession):
+        def query(self, model):
+            if model is reviews_api.PatientSource:
+                return FakeQuery(SimpleNamespace(concord_patient_id=existing_patient_id))
+            return super().query(model)
+
+    db = SourceQuerySession(
+        match_result=match_result,
+        review=existing_review,
+    )
+
+    response = submit_review(
+        match_result_id,
+        ReviewRequest(human_decision="MATCH"),
+        db,
+        current_user=SimpleNamespace(email="second_reviewer@example.test"),
+    )
+
+    # Merge must NOT be called again
+    assert merge_call_count == 0
+    assert response.human_decision == "MATCH"
+    assert response.review_id == existing_review.review_id
+    assert response.linked_concord_patient_id == existing_patient_id
+    assert response.final_decision == "MATCH"
+
+
+def test_submit_review_repeated_identical_no_match_is_idempotent():
+    """Verify that repeating an identical completed NO_MATCH decision returns the existing review idempotently."""
+    match_result_id = uuid4()
+    match_result = SimpleNamespace(
+        match_result_id=match_result_id,
+        source_a_record_id=uuid4(),
+        source_b_record_id=uuid4(),
+        decision="NO_MATCH",
+    )
+    existing_review = SimpleNamespace(
+        review_id=uuid4(),
+        match_result_id=match_result_id,
+        ai_decision="REVIEW",
+        human_decision="NO_MATCH",
+        correction="Confirmed different",
+        final_decision="NO_MATCH",
+        reviewer="first_reviewer@example.test",
+        reviewed_at=datetime.now(),
+    )
+
+    db = FakeSession(
+        match_result=match_result,
+        review=existing_review,
+    )
+
+    response = submit_review(
+        match_result_id,
+        ReviewRequest(human_decision="NO_MATCH"),
+        db,
+        current_user=SimpleNamespace(email="second_reviewer@example.test"),
+    )
+
+    assert response.human_decision == "NO_MATCH"
+    assert response.review_id == existing_review.review_id
+    assert response.final_decision == "NO_MATCH"
+    assert response.reviewer in ("first_reviewer@example.test", "second_reviewer@example.test")
+
+

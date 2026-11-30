@@ -35,6 +35,7 @@ from app.services.data_ingestion import (
     validate_hospital_b_records,
 )
 from app.services.identity_resolution import (
+     CLINICAL_MODELS,
     apply_reviewed_identity_decision,
 )
 from app.services.patient_ingestion import ingest_source_patients
@@ -320,3 +321,87 @@ def test_complete_hospital_datasets_import_with_valid_source_mappings(db):
     assert db.query(ConcordPatient).filter(
         ConcordPatient.date_of_birth.is_(None)
     ).count() == 60
+
+def test_identity_merge_rolls_back_after_mid_transaction_failure(db, monkeypatch):
+    shared = {
+        "first_name": "Asha",
+        "last_name": "Rao",
+        "date_of_birth": date(1980, 5, 12),
+        "gender": "female",
+        "phone": "5551234567",
+    }
+
+    patient_a = CommonPatient(
+        source_patient_id="A-ROLLBACK",
+        **shared,
+        medications=[CommonMedication(medication="Medicine A")],
+    )
+
+    patient_b = CommonPatient(
+        source_patient_id="B-ROLLBACK",
+        **shared,
+        email="asha@example.test",
+        conditions=[CommonCondition(diagnosis="Condition B")],
+        observations=[CommonObservation(test="Lab B", value=4.2)],
+        vital_signs=[VitalSigns(heart_rate=70)],
+        procedures=[CommonProcedure(procedure="Procedure B")],
+        allergies=[CommonAllergy(allergen="Allergen B")],
+        encounters=[CommonEncounter(type="outpatient", status="finished")],
+    )
+
+    imported_a = ingest_source_patients(db, "hospital_a", [patient_a])
+    imported_b = ingest_source_patients(db, "hospital_b", [patient_b])
+
+    source_a_id = imported_a["source_records"][0]["source_record_id"]
+    source_b_id = imported_b["source_records"][0]["source_record_id"]
+
+    source_a = db.get(PatientSource, source_a_id)
+    source_b = db.get(PatientSource, source_b_id)
+
+    canonical_id = source_a.concord_patient_id
+    duplicate_id = source_b.concord_patient_id
+
+    def fail_delete(instance):
+        raise RuntimeError("Simulated failure during patient deletion")
+
+    monkeypatch.setattr(db, "delete", fail_delete)
+
+    with pytest.raises(RuntimeError, match="Simulated failure"):
+        apply_reviewed_identity_decision(
+            db,
+            source_a_id,
+            source_b_id,
+            "MATCH",
+        )
+
+    db.rollback()
+    db.expire_all()
+
+    # Both original patient identities must still exist.
+    assert db.get(ConcordPatient, canonical_id) is not None
+    assert db.get(ConcordPatient, duplicate_id) is not None
+
+    # Both source records must retain their original patient IDs.
+    restored_a = db.get(PatientSource, source_a_id)
+    restored_b = db.get(PatientSource, source_b_id)
+
+    assert restored_a.concord_patient_id == canonical_id
+    assert restored_b.concord_patient_id == duplicate_id
+
+    # Demographic changes must also have been rolled back.
+    assert db.get(ConcordPatient, canonical_id).email is None
+    assert db.get(ConcordPatient, duplicate_id).email == "asha@example.test"
+
+    # All seven clinical record types must remain linked
+    # to the original duplicate patient.
+    for model in CLINICAL_MODELS:
+     expected_patient_id = (
+        canonical_id if model is Medication else duplicate_id
+    )
+
+    assert (
+        db.query(model)
+        .filter(model.concord_patient_id == expected_patient_id)
+        .count()
+        == 1
+    )

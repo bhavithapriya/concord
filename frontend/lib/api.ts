@@ -263,6 +263,7 @@ export interface AuthUser {
   email: string;
   is_active: boolean;
   is_admin: boolean;
+  role?: "Administrator" | "Clinical Reviewer" | "Interoperability Operator" | "Auditor";
 }
 
 export interface AuthTokenResponse {

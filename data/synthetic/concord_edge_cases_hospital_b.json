@@ -1,0 +1,36 @@
+[
+  {
+    "MRN": "CONCORD_TEST_EDGE13_B_20261125",
+    "patient": {
+      "firstName": "Rahul",
+      "lastName": "Sharma",
+      "birthDate": "1985-11-20",
+      "sex": "M",
+      "contact": {
+        "phoneNumber": "9000000132",
+        "emailAddress": "edge13.rahul@example.test"
+      },
+      "location": {
+        "street": "Different Test Address",
+        "postalCode": "517001"
+      }
+    }
+  },
+  {
+    "MRN": "CONCORD_TEST_EDGE02_B_20261125",
+    "patient": {
+      "firstName": "Anitha",
+      "lastName": "Rao",
+      "birthDate": "1998-04-12",
+      "sex": "F",
+      "contact": {
+        "phoneNumber": "9000000202",
+        "emailAddress": "edge02.patient@example.test"
+      },
+      "location": {
+        "street": "Test Address B",
+        "postalCode": "516002"
+      }
+    }
+  }
+]

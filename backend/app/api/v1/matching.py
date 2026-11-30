@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.security import get_current_active_user
+from app.core.security import require_roles
 from app.services.patient_mapper import db_patient_to_common_patient
 from app.models.match_result import MatchResult
 from app.models.patient_source import PatientSource
@@ -19,7 +19,7 @@ from app.services.ai_matching import run_patient_matching
 router = APIRouter(
     prefix="/matching",
     tags=["Matching"],
-    dependencies=[Depends(get_current_active_user)],
+    dependencies=[Depends(require_roles("Administrator", "Clinical Reviewer", "Interoperability Operator"))],
 )
 
 
@@ -152,7 +152,11 @@ def run_matching(
     )
 
 
-@router.post("/test-result", response_model=MatchingResponse)
+@router.post(
+    "/test-result",
+    response_model=MatchingResponse,
+    dependencies=[Depends(require_roles("Administrator"))],
+)
 def create_test_match_result(
     request: MatchingRequest,
     db: Session = Depends(get_db),

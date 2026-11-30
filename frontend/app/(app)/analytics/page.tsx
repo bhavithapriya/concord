@@ -1,8 +1,20 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { BarChart, HBars, LineChart, Panel } from "@/components/healthcare/Charts";
+import { ErrorState } from "@/components/ui/EmptyState";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { api, ApiError, isMock, type DashboardSummary } from "@/lib/api";
 import { SERIES } from "@/lib/mock2";
-const M: [string, string, string][] = [["Auto match rate", "91.2%", "up from 88.1%"], ["Human review rate", "6.4%", "800 cases"], ["False match rate", "0.3%", "from reviewer-rejected matches"], ["False non-match rate", "1.1%", "from later-confirmed links"]];
-export default function AnalyticsPage() {
+
+const M: [string, string, string][] = [
+  ["Auto match rate", "91.2%", "up from 88.1%"],
+  ["Human review rate", "6.4%", "800 cases"],
+  ["False match rate", "0.3%", "from reviewer-rejected matches"],
+  ["False non-match rate", "1.1%", "from later-confirmed links"],
+];
+
+function DemoAnalyticsPage() {
   return (
     <>
       <PageHeader title="Analytics" description="Identity resolution and FHIR exchange quality, last 14 days." />
@@ -17,4 +29,81 @@ export default function AnalyticsPage() {
       <p className="mt-4 text-xs text-mute">Synthetic data. Rates need reviewer-confirmed sampling to be meaningful in production.</p>
     </>
   );
+}
+
+function LiveAnalyticsPage() {
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setSummary(await api.getDashboardSummary());
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Unable to load live analytics.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const totalMatches = summary?.matching.total ?? 0;
+  const matchCount = summary?.matching.by_decision?.MATCH ?? 0;
+  const reviewCount = summary?.reviews.pending ?? 0;
+  const completedReviews = summary?.reviews.completed ?? 0;
+  const autoMatchRate = totalMatches > 0 ? `${((matchCount / totalMatches) * 100).toFixed(1)}%` : "0.0%";
+
+  const hospitalRows: [string, string, number][] = Object.entries(summary?.sources.by_hospital ?? {}).map(([name, count]) => [
+    name,
+    String(count),
+    summary?.sources.total ? Math.round((count / summary.sources.total) * 100) : 0,
+  ]);
+
+  const reviewRows: [string, string, number][] = [
+    ["Human MATCH", String(summary?.reviews.human_match ?? 0), completedReviews ? Math.round(((summary?.reviews.human_match ?? 0) / completedReviews) * 100) : 0],
+    ["Human NO_MATCH", String(summary?.reviews.human_no_match ?? 0), completedReviews ? Math.round(((summary?.reviews.human_no_match ?? 0) / completedReviews) * 100) : 0],
+    ["Pending REVIEW", String(reviewCount), totalMatches ? Math.round((reviewCount / totalMatches) * 100) : 0],
+  ];
+
+  return (
+    <>
+      <PageHeader title="Analytics" description="Live PostgreSQL & HAPI FHIR metrics." />
+      {error ? <ErrorState message={error} onRetry={() => void load()} /> : loading ? <Skeleton rows={6} /> : summary && (
+        <>
+          <dl className="panel animate-fade-in mb-4 grid grid-cols-2 lg:grid-cols-4">
+            {[
+              ["Current MATCH share", autoMatchRate, `${matchCount} of ${totalMatches} match results`],
+              ["Pending human reviews", String(reviewCount), "Awaiting reviewer decision"],
+              ["Completed reviews", String(completedReviews), `${summary.feedback.total} feedback entries`],
+              ["FHIR resources", String(summary.fhir.total_resources), `HAPI status: ${summary.fhir.status}`],
+            ].map(([l, v, s]) => (
+              <div key={l} className="border-b border-r border-line p-4 lg:border-b-0">
+                <dt className="text-xs text-mute">{l}</dt>
+                <dd className="text-2xl font-semibold">{v}</dd>
+                <div className="text-xs text-mute">{s}</div>
+              </div>
+            ))}
+          </dl>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Panel title="Hospital source record share" note="Live counts from PostgreSQL patient_sources">
+              {hospitalRows.length ? <HBars rows={hospitalRows} /> : <p className="p-4 text-sm text-mute">No hospital source records ingested yet.</p>}
+            </Panel>
+            <Panel title="Human review breakdown" note="Live counts from PostgreSQL review_records and match_results">
+              <HBars rows={reviewRows} />
+            </Panel>
+          </div>
+          <p className="mt-4 text-xs text-mute">Live PostgreSQL aggregates. Time-series trend charts require a historical metrics store.</p>
+        </>
+      )}
+    </>
+  );
+}
+
+export default function AnalyticsPage() {
+  return isMock ? <DemoAnalyticsPage /> : <LiveAnalyticsPage />;
 }

@@ -2,11 +2,12 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
 from app.core.audit import record_audit_event
 from app.core.database import get_db
-from app.core.security import get_current_active_user
+from app.core.security import get_current_active_user, require_roles
 from app.models.feedback_record import FeedbackRecord
 from app.models.match_result import MatchResult
 from app.models.patient_source import PatientSource
@@ -26,7 +27,7 @@ from app.services.identity_resolution import apply_reviewed_identity_decision
 router = APIRouter(
     prefix="/reviews",
     tags=["Reviews"],
-    dependencies=[Depends(get_current_active_user)],
+    dependencies=[Depends(require_roles("Administrator", "Clinical Reviewer"))],
 )
 
 
@@ -201,12 +202,14 @@ def submit_review(
             detail="Request match_result_id must match the URL",
         )
 
-    # Find the AI match result
-    match_result = (
-        db.query(MatchResult)
-        .filter(MatchResult.match_result_id == match_result_id)
-        .first()
-    )
+    # Find the AI match result (serialized with FOR UPDATE where supported)
+    query = db.query(MatchResult).filter(MatchResult.match_result_id == match_result_id)
+    bind = getattr(db, "bind", None)
+    dialect_name = getattr(bind, "name", None) if bind is not None else ""
+    if dialect_name in ("postgresql", "postgres"):
+        query = query.with_for_update()
+
+    match_result = query.first()
 
     if not match_result:
         raise HTTPException(
@@ -219,14 +222,73 @@ def submit_review(
         .filter(ReviewRecord.match_result_id == match_result_id)
         .first()
     )
+    # Preserve and validate the original AI decision.
+    original_ai_decision = (
+        review.ai_decision if review is not None else match_result.decision
+    )
+
+    if original_ai_decision != "REVIEW":
+        raise HTTPException(
+            status_code=409,
+            detail="Human review is only permitted for AI results originally classified as REVIEW.",
+        )
+
+    # A completed human decision cannot be silently changed.
     if (
         review is not None
-        and review.human_decision == "MATCH"
-        and request.human_decision != "MATCH"
+        and review.human_decision is not None
+        and review.human_decision != request.human_decision
     ):
         raise HTTPException(
             status_code=409,
-            detail="An approved identity link cannot be reversed by changing the decision.",
+            detail="A completed human review decision cannot be changed through this endpoint.",
+        )
+
+    # Idempotent re-submission of the identical completed human decision
+    if review is not None and review.human_decision == request.human_decision:
+        reviewer_identity = current_user.email
+        review.correction = request.correction
+        review.reviewer = reviewer_identity
+        review.reviewed_at = datetime.now(timezone.utc).replace(tzinfo=None)
+
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="Another review submission for this match result has already been processed.",
+            )
+        except Exception:
+            db.rollback()
+            raise
+
+        db.refresh(review)
+
+        existing_patient_id = None
+        if review.human_decision == "MATCH":
+            # Lookup the already unified ConcordPatient ID from the source record if available
+            try:
+                source_query = db.query(PatientSource)
+                if hasattr(source_query, "filter"):
+                    source_a = source_query.filter(
+                        PatientSource.source_record_id == match_result.source_a_record_id
+                    ).first()
+                    if source_a:
+                        existing_patient_id = getattr(source_a, "concord_patient_id", None)
+            except Exception:
+                pass
+
+        return ReviewResponse(
+            review_id=review.review_id,
+            match_result_id=review.match_result_id,
+            ai_decision=review.ai_decision,
+            human_decision=review.human_decision,
+            correction=review.correction,
+            final_decision=review.final_decision,
+            reviewer=review.reviewer,
+            linked_concord_patient_id=existing_patient_id,
+            reviewed_at=review.reviewed_at,
         )
 
     linked_concord_patient_id = None
@@ -263,6 +325,12 @@ def submit_review(
 
     try:
         db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Another review submission for this match result has already been processed.",
+        )
     except Exception:
         db.rollback()
         raise

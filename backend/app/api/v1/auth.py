@@ -11,7 +11,7 @@ from app.core.security import (
     hash_password,
     verify_password,
 )
-from app.models.user import User
+from app.models.user import VALID_ROLES, User
 from app.schemas.auth import LoginRequest, Token, UserLogin, UserRead
 
 router = APIRouter(
@@ -39,6 +39,11 @@ def login(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Inactive user account",
         )
+    if user.effective_role not in VALID_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User role is not recognized",
+        )
     # sub is the user UUID string — never the email or the password hash.
     access_token = create_access_token(data={"sub": user.id})
     return {"access_token": access_token, "token_type": "bearer"}
@@ -47,4 +52,15 @@ def login(
 @router.get("/me", response_model=UserRead)
 def read_me(current_user: User = Depends(get_current_active_user)):
     """Return the authenticated user's public profile."""
-    return UserRead.model_validate(current_user)
+    if current_user.effective_role not in VALID_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User role is not recognized",
+        )
+    return UserRead(
+        id=current_user.id,
+        email=current_user.email,
+        is_active=current_user.is_active,
+        is_admin=current_user.is_admin,
+        role=current_user.effective_role,
+    )

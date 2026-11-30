@@ -30,13 +30,15 @@ table and its provenance are described in [data/README.md](../data/README.md).
 | --- | --- | --- |
 | Condition code `HOSP-A-DM2` with description `Type 2 diabetes` | This illustrative hospital-local identifier is not an entry in the project ICD-10 or SNOMED reference tables. A similar description is not enough to establish code equivalence. | The Condition transformer preserves a supplied code and description but does not validate or translate them. Treat this as unmapped and request a source-specific crosswalk; do not infer `E11.9` or `44054006` from the text alone. |
 | Description `diabetes` with no code | The description is ambiguous and no runtime text-matching resolver is implemented. | The Condition transformer emits descriptive text without a coding when no code is supplied. Keep it unmapped until an authorized reviewer or source crosswalk identifies the intended concept. |
-| Observation code `HOSP-A-HB` with test `Hemoglobin` | This illustrative local code is not the LOINC code `718-7`. | The current Observation transformer places any supplied observation code under the LOINC system URI without checking it. Its output can therefore misrepresent a local code as LOINC. Do not treat this output as a validated mapping; correct the source crosswalk before exporting it as coded LOINC data. |
+| Observation code `HOSP-A-HB` with test `Hemoglobin` | This illustrative local code is not the LOINC code `718-7`. | The Observation transformer preserves this code without a system URI because it is absent from the project's LOINC reference table. It remains unmapped; a similar display name is not evidence of equivalence. |
 | Medication code `HOSP-A-MET` with name `Metformin` | This illustrative local identifier is not established as RxNorm `860975` by the reference table. | The MedicationRequest transformer passes the code through without a system URI or validation. Do not treat the matching display name as proof of RxNorm equivalence. |
 
-An unrecognized code can still appear in a FHIR `coding` element; successful
-resource generation is not the same as successful terminology validation.
-Preserve the source value for traceability, but flag it as unmapped and obtain a
-verified crosswalk before assigning a standard terminology system.
+Lab observation codes are assigned the LOINC system URI only when the code is
+present in the project's maintained LOINC reference table. An unrecognized code
+is preserved in a FHIR `coding` element without a `system`; it is not translated
+or treated as a verified mapping. Resource generation is not equivalent to
+terminology validation. Obtain a verified source crosswalk before assigning a
+standard terminology system to an unmapped code.
 
 ## Where to verify the examples
 

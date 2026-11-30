@@ -4,6 +4,7 @@ import Link from "next/link";
 import clsx from "clsx";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
+import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Status } from "@/components/ui/Status";
 import { TierChip } from "@/components/healthcare/Case";
@@ -164,6 +165,8 @@ function LiveReviewPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<MatchResultId | null>(null);
+  const [confirmAction, setConfirmAction] = useState<{ item: PendingReview; decision: "MATCH" | "NO_MATCH" } | null>(null);
+  const [correctionNote, setCorrectionNote] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -179,7 +182,7 @@ function LiveReviewPage() {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
-  const decide = async (item: PendingReview, human_decision: "MATCH" | "NO_MATCH") => {
+  const decide = async (item: PendingReview, human_decision: "MATCH" | "NO_MATCH", correction?: string) => {
     if (busy) return;
     setBusy(item.match_result_id);
     setError(null);
@@ -187,13 +190,25 @@ function LiveReviewPage() {
     try {
       const response = await api.submitHumanDecision(item.match_result_id, {
         human_decision,
+        ...(correction?.trim() ? { correction: correction.trim() } : {}),
         ...(user?.name ? { reviewer: user.name } : {}),
       });
       setCompleted((previous) => [response, ...previous.filter((review) => review.review_id !== response.review_id)]);
-      setNotice(`Decision ${human_decision} saved for ${item.match_result_id}.`);
+      setNotice(
+        human_decision === "MATCH" && response.linked_concord_patient_id
+          ? `Decision MATCH saved. Canonical patient ID: ${response.linked_concord_patient_id}.`
+          : `Decision ${human_decision} saved for ${item.match_result_id}.`
+      );
+      window.dispatchEvent(new Event("concord:reviews-updated"));
       await load();
     } catch (e) {
-      setError(messageOf(e));
+      if (e instanceof ApiError && e.status === 409) {
+        setError(`${e.message} Refreshing the review queue.`);
+        window.dispatchEvent(new Event("concord:reviews-updated"));
+        await load();
+      } else {
+        setError(messageOf(e));
+      }
     } finally {
       setBusy(null);
     }
@@ -220,22 +235,65 @@ function LiveReviewPage() {
               <td className="td whitespace-nowrap">{new Date(item.created_at).toLocaleString()}</td>
               <td className="td"><button className="btn whitespace-nowrap" aria-expanded={expandedId === item.match_result_id} onClick={() => setExpandedId(expandedId === item.match_result_id ? null : item.match_result_id)}>{expandedId === item.match_result_id ? "Hide details" : "Compare details"}</button></td>
               <td className="td whitespace-nowrap"><div className="flex gap-1">
-                <button className="btn btn-primary" disabled={busy !== null} onClick={() => void decide(item, "MATCH")}>{busy === item.match_result_id ? "Saving…" : "Confirm match"}</button>
-                <button className="btn btn-danger" disabled={busy !== null} onClick={() => void decide(item, "NO_MATCH")}>Reject match</button>
+                <button className="btn btn-primary" disabled={busy !== null} onClick={() => { setCorrectionNote(""); setConfirmAction({ item, decision: "MATCH" }); }}>{busy === item.match_result_id ? "Saving…" : "Confirm match"}</button>
+                <button className="btn btn-danger" disabled={busy !== null} onClick={() => { setCorrectionNote(""); setConfirmAction({ item, decision: "NO_MATCH" }); }}>Reject match</button>
               </div></td>
             </tr>{expandedId === item.match_result_id && <tr><td className="td bg-canvas" colSpan={11}><PatientReviewComparison item={item} /></td></tr>}</Fragment>)}</tbody>
           </table></div>
         )}
       </section>
-      {!!completed.length && <section className="panel mt-4 p-4">
+      {!!completed.length && <section className="panel animate-fade-in mt-4 p-4">
         <h2 className="font-semibold">Recently reviewed</h2>
         <p className="mt-1 text-xs text-mute">Submit or retrieve feedback using the review ID returned by the decision API.</p>
         <div className="mt-3 space-y-3">{completed.map((review) => <article key={review.review_id} className="rounded border border-line p-3">
           <p className="text-sm"><b>{review.human_decision}</b> · Match result <span className="font-mono">{review.match_result_id}</span></p>
-          <p className="text-xs text-mute">Review ID: <span className="font-mono">{review.review_id}</span>{review.reviewed_at && ` · ${new Date(review.reviewed_at).toLocaleString()}`}</p>
+          <p className="text-xs text-mute">Review ID: <span className="font-mono">{review.review_id}</span>{review.linked_concord_patient_id && <> · Linked patient: <span className="font-mono">{review.linked_concord_patient_id}</span></>}{review.reviewed_at && ` · ${new Date(review.reviewed_at).toLocaleString()}`}</p>
           <FeedbackPanel reviewId={review.review_id} />
         </article>)}</div>
       </section>}
+      <Modal
+        open={confirmAction !== null}
+        title={confirmAction?.decision === "MATCH" ? "Confirm patient match?" : "Reject patient match?"}
+        onClose={() => setConfirmAction(null)}
+        footer={
+          <>
+            <button className="btn" onClick={() => setConfirmAction(null)}>Cancel</button>
+            <button
+              className={confirmAction?.decision === "MATCH" ? "btn btn-primary" : "btn btn-danger"}
+              disabled={busy !== null}
+              onClick={() => {
+                if (!confirmAction) return;
+                const { item, decision } = confirmAction;
+                const note = correctionNote;
+                setConfirmAction(null);
+                void decide(item, decision, note);
+              }}
+            >
+              {confirmAction?.decision === "MATCH" ? "Confirm MATCH" : "Confirm NO_MATCH"}
+            </button>
+          </>
+        }
+      >
+        {confirmAction && (
+          <>
+            <p className="text-sm text-mute">
+              {confirmAction.decision === "MATCH"
+                ? "Confirming MATCH will link these two hospital source records under one canonical Concord patient identity."
+                : "Confirming NO_MATCH keeps these two patient records separate."}
+            </p>
+            <label className="block text-xs text-mute">
+              Reviewer note / correction (optional)
+              <textarea
+                className="field mt-1"
+                rows={2}
+                value={correctionNote}
+                onChange={(e) => setCorrectionNote(e.target.value)}
+                placeholder="Optional clinical verification note"
+              />
+            </label>
+          </>
+        )}
+      </Modal>
     </>
   );
 }

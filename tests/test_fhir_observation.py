@@ -27,7 +27,11 @@ def test_common_patient_to_fhir_observations():
                 unit="g/dL",
                 reference_range="12-16",
                 observation_date=date(2026, 10, 2),
-            )
+            ),
+            Observation(
+                test="Hospital-local hemoglobin",
+                code="HOSP-A-HB",
+            ),
         ],
         vital_signs=[
             VitalSigns(
@@ -44,8 +48,8 @@ def test_common_patient_to_fhir_observations():
 
     result = common_patient_to_fhir_observations(patient)
 
-    # 1 lab + 6 vital signs
-    assert len(result) == 7
+    # 2 lab observations + 6 vital signs
+    assert len(result) == 8
 
     # -------------------------
     # Lab Observation
@@ -60,11 +64,18 @@ def test_common_patient_to_fhir_observations():
     )
 
     assert lab["code"]["coding"][0]["code"] == "718-7"
+    assert lab["code"]["coding"][0]["system"] == "http://loinc.org"
 
     assert lab["valueQuantity"]["value"] == 13.5
     assert lab["valueQuantity"]["unit"] == "g/dL"
 
     assert lab["effectiveDateTime"] == "2026-10-02"
+
+    local_lab = result[1]
+    assert local_lab["code"]["coding"][0] == {
+        "code": "HOSP-A-HB",
+        "display": "Hospital-local hemoglobin",
+    }
 
     # -------------------------
     # Vital Signs

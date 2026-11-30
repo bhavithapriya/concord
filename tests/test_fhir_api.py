@@ -78,7 +78,8 @@ def fhir_client():
     def override_authenticated_user(
         db: Session = Depends(get_db),
     ):
-        return object()
+        from types import SimpleNamespace
+        return SimpleNamespace(id="fhir-op", email="op@concord.local", is_active=True, is_admin=False, role="Interoperability Operator")
 
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[

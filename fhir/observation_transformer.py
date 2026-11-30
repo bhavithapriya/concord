@@ -1,6 +1,30 @@
+import csv
 import math
+from pathlib import Path
 
 from app.schemas.common_patient import CommonPatient
+
+
+def _load_loinc_codes() -> set[str]:
+    reference_path = (
+        Path(__file__).resolve().parents[1]
+        / "data"
+        / "terminology"
+        / "loinc"
+        / "loinc_codes.csv"
+    )
+    with reference_path.open(encoding="utf-8-sig", newline="") as reference_file:
+        reader = csv.DictReader(reference_file)
+        if "loinc_code" not in (reader.fieldnames or []):
+            raise ValueError(f"Invalid LOINC reference table: {reference_path}")
+        return {
+            row["loinc_code"].strip()
+            for row in reader
+            if row.get("loinc_code", "").strip()
+        }
+
+
+_SUPPORTED_LOINC_CODES = _load_loinc_codes()
 
 
 def _blood_pressure_observation(
@@ -132,13 +156,13 @@ def common_patient_to_fhir_observations(
         }
 
         if observation.code:
-            fhir_observation["code"]["coding"] = [
-                {
-                    "system": "http://loinc.org",
-                    "code": observation.code,
-                    "display": observation.test,
-                }
-            ]
+            coding = {
+                "code": observation.code,
+                "display": observation.test,
+            }
+            if observation.code in _SUPPORTED_LOINC_CODES:
+                coding["system"] = "http://loinc.org"
+            fhir_observation["code"]["coding"] = [coding]
 
         if observation.value is not None:
             fhir_observation["valueQuantity"] = {

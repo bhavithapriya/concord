@@ -12,7 +12,11 @@ from app.core.reveal import (
     is_reveal_active,
     revoke_reveal,
 )
-from app.core.security import get_current_active_user, get_current_admin_user
+from app.core.security import (
+    get_current_active_user,
+    get_current_admin_user,
+    require_roles,
+)
 from app.models.patient import ConcordPatient
 from app.models.patient_source import PatientSource
 from app.models.user import User
@@ -63,7 +67,13 @@ def _format_patient_response(patient: ConcordPatient, is_unmasked: bool) -> Pati
 @router.post("/reveal", response_model=RevealResponse)
 def request_patient_reveal(
     request: RevealRequest,
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(
+        require_roles(
+            "Administrator",
+            "Clinical Reviewer",
+            "Interoperability Operator",
+        )
+    ),
 ):
     """Request a temporary time-limited reveal grant for a specific patient with justification."""
     try:
@@ -102,7 +112,13 @@ def request_patient_reveal(
 def hide_patient_reveal(
     request: RevealHideRequest | None = None,
     patient_id: UUID | None = Query(default=None, description="Optional patient UUID to revoke"),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(
+        require_roles(
+            "Administrator",
+            "Clinical Reviewer",
+            "Interoperability Operator",
+        )
+    ),
 ):
     """Immediately revoke active temporary reveal grant for a patient (or all user grants)."""
     target_patient_id = (request.patient_id if request and request.patient_id else None) or patient_id
@@ -134,7 +150,13 @@ def hide_patient_reveal(
 @router.get("/reveal/status", response_model=RevealStatusResponse)
 def check_patient_reveal_status(
     patient_id: UUID | None = Query(default=None, description="Patient UUID to check status for"),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(
+        require_roles(
+            "Administrator",
+            "Clinical Reviewer",
+            "Interoperability Operator",
+        )
+    ),
 ):
     """Check current reveal grant status and remaining time for a specific patient."""
     status_info = get_reveal_status(
@@ -152,7 +174,9 @@ def check_patient_reveal_status(
 def create_patient(
     patient: PatientCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(
+        require_roles("Administrator", "Clinical Reviewer")
+    ),
 ):
     """Create a new patient record."""
     db_patient = ConcordPatient(**patient.model_dump())
@@ -255,7 +279,9 @@ def update_patient(
     patient_id: UUID,
     patient_data: PatientUpdate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(
+        require_roles("Administrator", "Clinical Reviewer")
+    ),
 ):
     """Update patient details."""
     patient = db.get(ConcordPatient, patient_id)
@@ -321,7 +347,13 @@ def get_patient_sources(
     limit: int = Query(default=50, ge=1, le=100, description="Page size limit"),
     offset: int = Query(default=0, ge=0, description="Page offset"),
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_active_user),
+    current_user: User = Depends(
+        require_roles(
+            "Administrator",
+            "Clinical Reviewer",
+            "Interoperability Operator",
+        )
+    ),
 ):
     """Retrieve ingested Hospital A and Hospital B source identity records."""
     query = db.query(PatientSource)

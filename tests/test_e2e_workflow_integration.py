@@ -106,7 +106,8 @@ def workflow_client(workflow_db):
         id = uuid4()
         email = "workflow_tester@concord.health"
         is_active = True
-        is_admin = False
+        is_admin = True
+        role = "Administrator"
 
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_current_active_user] = lambda: DummyUser()

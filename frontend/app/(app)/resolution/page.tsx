@@ -1,5 +1,6 @@
 "use client";
-import { Suspense, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
@@ -7,7 +8,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Status } from "@/components/ui/Status";
 import { AnalysisPanel, ConfidenceBar, FactorList, OutcomeChip, RecordCard, TierChip, recommendation } from "@/components/healthcare/Case";
-import { api, ApiError, isMock } from "@/lib/api";
+import { api, ApiError, isMock, type PatientSourceRecord } from "@/lib/api";
 import { useMask, useStore } from "@/lib/store";
 import { hasConflict, outcomeOf } from "@/lib/similarity";
 import type { CaseStatus, MatchingResponse, SourceRecordId } from "@/lib/types";
@@ -80,20 +81,50 @@ function DemoResolution() {
     </>
   );
 }
+
 function isSourceRecordId(value: string): value is SourceRecordId {
   return /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value.trim());
 }
 
-function MatchingDependency() {
+function LiveMatchingPage() {
   const mask = useMask();
+  const [sourcesA, setSourcesA] = useState<PatientSourceRecord[]>([]);
+  const [sourcesB, setSourcesB] = useState<PatientSourceRecord[]>([]);
+  const [sourcesLoading, setSourcesLoading] = useState(true);
+  const [sourcesError, setSourcesError] = useState<string | null>(null);
   const [patientA, setPatientA] = useState(""), [patientB, setPatientB] = useState("");
   const [result, setResult] = useState<MatchingResponse | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+
+  const loadSources = useCallback(async () => {
+    setSourcesLoading(true);
+    setSourcesError(null);
+    try {
+      const [a, b] = await Promise.all([
+        api.listPatientSources("Hospital A", 100, 0),
+        api.listPatientSources("Hospital B", 100, 0),
+      ]);
+      setSourcesA(a);
+      setSourcesB(b);
+      if (a.length > 0 && !patientA) setPatientA(a[0].source_record_id);
+      if (b.length > 0 && !patientB) setPatientB(b[0].source_record_id);
+    } catch (e) {
+      setSourcesError(e instanceof ApiError ? e.message : "Unable to load source records.");
+    } finally {
+      setSourcesLoading(false);
+    }
+  }, [patientA, patientB]);
+
+  useEffect(() => {
+    void loadSources();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const run = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const sourceA = patientA.trim(), sourceB = patientB.trim();
     if (!isSourceRecordId(sourceA) || !isSourceRecordId(sourceB)) {
-      setError("Enter valid PatientSource source-record UUIDs for both records. Concord patient IDs are not accepted.");
+      setError("Select or enter valid PatientSource source-record UUIDs for both records.");
       return;
     }
     if (sourceA === sourceB) {
@@ -101,32 +132,77 @@ function MatchingDependency() {
       return;
     }
     setBusy(true); setError(null); setResult(null);
-    try { setResult(await api.runMatching({ patient_a_id: sourceA, patient_b_id: sourceB })); }
-    catch (e) { setError(e instanceof ApiError ? e.message : "The matching request failed. Check the connection and try again."); }
-    finally { setBusy(false); }
+    try {
+      const res = await api.runMatching({ patient_a_id: sourceA, patient_b_id: sourceB });
+      setResult(res);
+      window.dispatchEvent(new Event("concord:reviews-updated"));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "The matching request failed. Check the connection and try again.");
+    } finally {
+      setBusy(false);
+    }
   };
+
   return (
     <>
-      <PageHeader title="Patient Matching" description="Run the backend matching workflow for two source patient records." />
-      <section className="panel p-5">
-        <h2 className="font-semibold">Source-record UUIDs required</h2>
-        <p className="mt-2 text-sm text-mute">
-          The matching API accepts PatientSource source-record UUIDs. The patient API provides Concord patient UUIDs, which are different and cannot be substituted. No source-record listing endpoint is available here.
-        </p>
-        <form className="mt-4 grid gap-3 md:grid-cols-2" onSubmit={(event) => void run(event)}>
-          <label className="text-sm text-mute">Patient A source-record UUID
-            <input required className="field mt-1 font-mono" autoComplete="off" value={patientA} onChange={(event) => setPatientA(event.target.value)} />
-          </label>
-          <label className="text-sm text-mute">Patient B source-record UUID
-            <input required className="field mt-1 font-mono" autoComplete="off" value={patientB} onChange={(event) => setPatientB(event.target.value)} />
-          </label>
-          <p className="text-xs text-mute md:col-span-2">Obtain these exact IDs from the existing ingestion/source-record workflow. Running matching invokes the backend AI service and stores a match result.</p>
-          <div className="md:col-span-2"><button className="btn btn-primary" type="submit" disabled={busy}>{busy ? "Running matching…" : "Run matching"}</button></div>
+      <PageHeader title="Identity Resolution" description="Run the live AI patient-matching workflow across ingested hospital source records." />
+      <section className="panel animate-fade-in p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-semibold">Select cross-hospital source records</h2>
+            <p className="mt-1 text-sm text-mute">Choose one Hospital A record and one Hospital B record, or enter source-record UUIDs directly.</p>
+          </div>
+          <button type="button" className="btn" disabled={sourcesLoading} onClick={() => void loadSources()}>
+            {sourcesLoading ? "Refreshing…" : "Refresh sources"}
+          </button>
+        </div>
+        {sourcesError && <p role="alert" className="mt-3 rounded bg-errbg p-3 text-sm text-err">{sourcesError}</p>}
+        <form className="mt-4 grid gap-4 md:grid-cols-2" onSubmit={(event) => void run(event)}>
+          <div>
+            {sourcesA.length > 0 && (
+              <label className="block text-sm text-mute">Hospital A source record
+                <select className="field mt-1" value={patientA} onChange={(e) => setPatientA(e.target.value)}>
+                  {sourcesA.map((s) => (
+                    <option key={s.source_record_id} value={s.source_record_id}>
+                      {s.source_patient_id} ({s.source_record_id.slice(0, 8)}…)
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="mt-2 block text-xs text-mute">Patient A source-record UUID
+              <input required className="field mt-1 font-mono text-xs" autoComplete="off" value={patientA} onChange={(event) => setPatientA(event.target.value)} />
+            </label>
+          </div>
+          <div>
+            {sourcesB.length > 0 && (
+              <label className="block text-sm text-mute">Hospital B source record
+                <select className="field mt-1" value={patientB} onChange={(e) => setPatientB(e.target.value)}>
+                  {sourcesB.map((s) => (
+                    <option key={s.source_record_id} value={s.source_record_id}>
+                      {s.source_patient_id} ({s.source_record_id.slice(0, 8)}…)
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <label className="mt-2 block text-xs text-mute">Patient B source-record UUID
+              <input required className="field mt-1 font-mono text-xs" autoComplete="off" value={patientB} onChange={(event) => setPatientB(event.target.value)} />
+            </label>
+          </div>
+          <p className="text-xs text-mute md:col-span-2">Running matching invokes the backend AI matching graph and persists the result in PostgreSQL.</p>
+          <div className="md:col-span-2"><button className="btn btn-primary" type="submit" disabled={busy}>{busy ? "Running AI matching…" : "Run matching"}</button></div>
         </form>
         {error && <p role="alert" className="mt-3 rounded bg-errbg p-3 text-sm text-err">{error}</p>}
       </section>
-      {result && <section className="panel mt-4 p-5" aria-live="polite">
-        <h2 className="font-semibold">Backend matching result</h2>
+      {result && <section className="panel animate-fade-in mt-4 p-5" aria-live="polite">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">Backend matching result</h2>
+          <div className="flex items-center gap-2">
+            <Status tone={result.decision === "MATCH" ? "ok" : result.decision === "REVIEW" ? "warn" : "info"}>{result.decision}</Status>
+            {result.decision === "REVIEW" && <Link href="/review" className="btn btn-primary">Open Review Queue</Link>}
+          </div>
+        </div>
         <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
           <div><dt className="text-mute">Match result ID</dt><dd className="break-all font-mono text-xs">{result.match_result_id}</dd></div>
           <div><dt className="text-mute">Decision</dt><dd>{result.decision}</dd></div>
@@ -145,5 +221,5 @@ function MatchingDependency() {
 export default function ResolutionPage() {
   return isMock
     ? <Suspense fallback={<Skeleton rows={8} />}><DemoResolution /></Suspense>
-    : <MatchingDependency />;
+    : <LiveMatchingPage />;
 }

@@ -1,8 +1,9 @@
 from datetime import datetime, timezone
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from app.core.database import test_database_connection
+from app.core.security import require_roles
 from fhir.hapi_client import get_resource_count
 
 router = APIRouter()
@@ -13,13 +14,29 @@ def health_check() -> dict[str, str]:
     return {"status": "healthy"}
 
 
-@router.get("/health/db")
+@router.get(
+    "/health/db",
+    dependencies=[
+        Depends(require_roles("Administrator", "Interoperability Operator"))
+    ],
+)
 def database_health_check() -> dict[str, str]:
     test_database_connection()
     return {"database": "connected"}
 
 
-@router.get("/health/system")
+@router.get(
+    "/health/system",
+    dependencies=[
+        Depends(
+            require_roles(
+                "Administrator",
+                "Interoperability Operator",
+                "Auditor",
+            )
+        )
+    ],
+)
 def system_health_check() -> dict:
 
     # 1. Backend status

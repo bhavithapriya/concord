@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, ForeignKey, String, Text
+from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -10,6 +10,12 @@ from app.core.base import Base
 
 class ReviewRecord(Base):
     __tablename__ = "review_records"
+    __table_args__ = (
+        UniqueConstraint(
+            "match_result_id",
+            name="uq_review_records_match_result_id",
+        ),
+    )
 
     review_id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),

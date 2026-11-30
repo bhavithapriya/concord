@@ -98,7 +98,8 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       getCurrentUser()
         .then((authUser) => {
           const name = authUser.email.split("@")[0].replace(/[._]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) || "User";
-          setUser({ name, email: authUser.email, role: authUser.is_admin ? "Administrator" : "Clinical Reviewer" });
+          const role: Role = authUser.role ?? (authUser.is_admin ? "Administrator" : "Clinical Reviewer");
+          setUser({ name, email: authUser.email, role });
         })
         .catch((e: unknown) => {
           if (!(e instanceof ApiError && e.status === 401)) {
@@ -170,10 +171,10 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       if (!isMock) {
         try {
           const authUser = await authenticate(email.trim(), password);
-          const liveUser = {
+          const liveUser: User = {
             name: authUser.email.split("@")[0].replace(/[._]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) || "User",
             email: authUser.email,
-            role: authUser.is_admin ? "Administrator" as const : "Clinical Reviewer" as const,
+            role: authUser.role ?? (authUser.is_admin ? "Administrator" : "Clinical Reviewer"),
           };
           lastAuth.current = Date.now(); lastActive.current = Date.now(); fails.current = 0;
           setUser(liveUser); ref.current.user = liveUser; setAuthReady(true);

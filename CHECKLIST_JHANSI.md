@@ -44,7 +44,7 @@
 | :---: | :--- | :--- |
 | ✅ | Verify terminology reference data used by the project. | Reference tables in `data/terminology/{snomed,loinc,icd10,rxnorm,ucum}/`. Validated by `data/scripts/check_terminology.py` (55 condition concepts verified, 0 missing SNOMED CT codes) and `tests/test_build_terminology.py` (3/3 tests PASSED). Documented in `data/README.md`. |
 | ✅ | Verify supported SNOMED CT or other terminology mappings where implemented. | Curated code pairs are in `data/scripts/terminology_catalog.py` and generated reference tables. FHIR transformers preserve supplied codes; they do not resolve descriptions or translate between code systems. See `docs/terminology-mappings.md` for examples and tested pass-through behavior. |
-| 🟡 | Handle unmapped or unsupported clinical codes. | Descriptive text is preserved, but FHIR transformers do not validate supplied codes. In particular, the Observation transformer assigns the LOINC system URI to any supplied observation code. See `docs/terminology-mappings.md`; a verified crosswalk/validation step is still needed before treating unknown codes as standard terminology. |
+| 🟡 | Handle unmapped or unsupported clinical codes. | Lab observation codes now receive the LOINC system URI only when present in the maintained LOINC reference table; unknown codes are preserved without a system URI. Verified in `tests/test_fhir_observation.py`. General crosswalk validation or translation for other clinical code systems is still needed; see `docs/terminology-mappings.md`. |
 | ✅ | Preserve original codes and display values where appropriate. | Original source codes and descriptions preserved in `code.coding` and `code.text` across Condition, Observation, MedicationRequest, and Procedure transformers (`fhir/*_transformer.py`). |
 | ✅ | Provide examples of successful and unsuccessful terminology mappings. | Concrete catalog matches and unmapped/local-code examples, with current runtime behavior and limitations, are documented in `docs/terminology-mappings.md`. |
 
@@ -81,3 +81,33 @@
 
 Before marking a task complete, attach evidence such as a passing test, API response, screenshot, sample output, commit or validated FHIR resource.
 Record blockers and dependencies clearly, then hand off the verified output to the relevant team member for integration.
+
+---
+
+## Recovery audit and status reconciliation — 2026-11-30
+
+The statuses below are based on the current checkout and fresh verification in
+this recovery pass. Existing checklist evidence above is historical unless
+listed again here.
+
+| Status | Requirement | Current evidence and remaining work |
+| :--- | :--- | :--- |
+| COMPLETED | Inspect repository, Git state, and migration state. | Worktree is on `develop`, at `ae71ba4`; the prior implementation remains uncommitted. The configured database reports Alembic revision `20261126_add_user_role` (head). No migration was created in this recovery pass. |
+| PARTIALLY COMPLETED | Four-role RBAC. | The four roles are represented in the user model/schema and frontend route policy. Fresh tests cover role identity and selected audit, review, FHIR, settings, and ingestion policies. Ingestion now permits only Administrator and Interoperability Operator. A complete API endpoint-by-endpoint authorization matrix remains to be verified. |
+| PARTIALLY COMPLETED | Handle unmapped terminology safely. | Lab observation codes now receive the LOINC URI only when found in `data/terminology/loinc/loinc_codes.csv`; unrecognized codes are preserved without claiming a LOINC system. Known and local-code cases pass `tests/test_fhir_observation.py`. Other clinical code systems are still pass-through and are not generally validated or translated. |
+| NOT STARTED | Terminology UI/backend integration and persistent mapping decisions. | The UI currently uses client-side `useWork` state; no terminology API router or persisted mapping model was found. Do not treat demo content as backend integration. Define the mapping API and persistence contract before implementing it. |
+| PARTIALLY COMPLETED | Analytics backend integration. | `GET /api/v1/dashboard/summary` aggregates PostgreSQL counts and HAPI resource counts, and the live Analytics page calls it. This recovery verified the database migration connection but did not exercise the authenticated dashboard endpoint against live application data; HAPI metrics remain unavailable while HAPI is offline. |
+| PARTIALLY COMPLETED | Hospitals backend integration. | The live Hospitals page calls the dashboard summary and system-health endpoints and displays source-system counts plus global database/HAPI status. Per-hospital connectivity and exchange status are not backed by a hospital registry or dedicated API. |
+| BLOCKED | Live HAPI FHIR submit/read-back. | `http://localhost:8080/fhir/metadata` timed out during this audit, and the `docker` command is unavailable. Live integration tests were not started; offline HAPI client tests passed. Start HAPI in an environment with Docker, then run the marked integration tests and verify read-back. |
+| PARTIALLY COMPLETED | Frontend route verification. | Seventeen page routes were found under `frontend/app`; TypeScript checking passed and all 12 frontend RBAC/API contract tests passed. Browser-level page smoke testing was not run in this recovery pass. |
+| COMPLETED | Offline ingestion, terminology, FHIR, and selected RBAC regression checks. | Fresh runs passed: 48 backend workflow/RBAC tests; 36 data-ingestion, normalization, FHIR, terminology, and offline-HAPI tests; 14 FHIR/terminology-validation tests; and 26 RBAC plus ingestion API tests after aligning the ingestion test identity to the Interoperability Operator role. Frontend type-check passed and 12 Node tests passed. These suites overlap and should not be summed. |
+
+### Test-run recovery notes
+
+- The previous task's exact interrupted test or command cannot be established:
+  no durable execution log or active test process was found.
+- `.pytest_cache` contains stale `lastfailed` entries, including a test node
+  that is not present in the current `tests/test_rbac_roles.py`; this is not
+  evidence that the prior task completed or was interrupted.
+- The full test suite and live HAPI integration tests were not run in this
+  recovery pass. The HAPI tests remain blocked by the unavailable service.

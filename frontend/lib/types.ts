@@ -78,6 +78,7 @@ export interface ReviewResponse {
   correction: string | null;
   final_decision: string;
   reviewer: string | null;
+  linked_concord_patient_id?: ConcordPatientId | null;
   reviewed_at: string | null;
 }
 export interface FeedbackRequest { feedback_type: string; feedback_text?: string }
