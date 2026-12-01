@@ -75,7 +75,13 @@ async def get_current_user(
             options={"require": ["exp", "sub"]},
         )
         user_id = payload.get("sub")
-        if not isinstance(user_id, str) or not user_id:
+        token_version = payload.get("tv")
+        if (
+            not isinstance(user_id, str)
+            or not user_id
+            or not isinstance(token_version, int)
+            or isinstance(token_version, bool)
+        ):
             raise credentials_exception
 
     except ExpiredSignatureError:
@@ -88,7 +94,7 @@ async def get_current_user(
         raise credentials_exception
 
     user = db.query(User).filter(User.id == user_id).first()
-    if user is None:
+    if user is None or user.token_version != token_version:
         raise credentials_exception
 
     return user

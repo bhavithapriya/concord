@@ -55,7 +55,10 @@ def rbac_client():
     }
     db.add_all(users.values())
     db.commit()
-    tokens = {role: create_access_token({"sub": u.id}) for role, u in users.items()}
+    tokens = {
+        role: create_access_token({"sub": u.id, "tv": u.token_version})
+        for role, u in users.items()
+    }
     db.close()
 
     def override_get_db():

@@ -3,15 +3,17 @@ import json
 import logging
 from collections import defaultdict
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any
 from uuid import uuid4
 
 import pandas as pd
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.models.hospital import HospitalRegistry
 from app.models.patient import ConcordPatient
 from app.models.patient_source import PatientSource
 from app.schemas.common_patient import CommonPatient
@@ -553,6 +555,7 @@ def ingest_upload(
         "vital_signs": 0,
     }
     has_outer_transaction = db.in_transaction()
+    has_hospital_registry = inspect(db.get_bind()).has_table(HospitalRegistry.__tablename__)
     try:
         transaction = db.begin_nested() if has_outer_transaction else db.begin()
         with transaction:
@@ -629,6 +632,11 @@ def ingest_upload(
                         "source_patient_id": patient.source_patient_id,
                     }
                 )
+            if (records or skipped_records > 0) and has_hospital_registry:
+                norm_key = normalized_source.strip().casefold()
+                for hospital in db.scalars(select(HospitalRegistry)).all():
+                    if hospital.source_system.strip().casefold() == norm_key:
+                        hospital.last_successful_exchange = datetime.now(timezone.utc)
             db.flush()
         if has_outer_transaction:
             db.commit()

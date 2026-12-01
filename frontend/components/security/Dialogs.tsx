@@ -52,10 +52,5 @@ export function IdleBanner() {
   return <div role="alert" className="fixed left-1/2 top-3 z-50 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-warn bg-warnbg px-4 py-2.5 text-warn shadow-lg">You will be locked in <b aria-live="off">{idleLeft}</b> s because of inactivity.<button className="btn text-ink" onClick={touch}>Stay signed in</button></div>;
 }
 export function Watermark() {
-  const { user, locked } = useStore(); const [t, setT] = useState("");
-  useEffect(() => { setT(new Date().toISOString().slice(0, 16).replace("T", " ")); }, [user, locked]);
-  if (!user || locked || !t) return null;
-  const txt = `${user.name} · ${t} · CONCORD demo`.replace(/[<>&"]/g, "");
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="340" height="180"><text x="20" y="100" transform="rotate(-20 170 90)" fill="#808080" fill-opacity="0.13" font-family="sans-serif" font-size="14">${txt}</text></svg>`;
-  return <div aria-hidden className="pointer-events-none fixed inset-0 z-[6]" style={{ backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(svg)}")` }} />;
+  return null;
 }

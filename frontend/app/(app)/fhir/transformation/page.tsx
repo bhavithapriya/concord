@@ -1,10 +1,14 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import clsx from "clsx";
+import { Activity, FileCode2, RefreshCw, Search, Send, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { Status } from "@/components/ui/Status";
+import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
+import { LoadingSkeleton } from "@/components/ui/LoadingSkeleton";
 import { Modal } from "@/components/ui/Modal";
-import { api, ApiError, isMock } from "@/lib/api";
+import { StatCard } from "@/components/ui/StatCard";
+import { Status } from "@/components/ui/Status";
+import { api, ApiError, isMock, type DashboardSummary } from "@/lib/api";
 import { FHIR } from "@/lib/mock2";
 import { useMask } from "@/lib/store";
 import type { FhirConversionResponse, Patient } from "@/lib/types";
@@ -31,9 +35,21 @@ function DemoTransformationPage() {
   );
 }
 
+const SUPPORTED_FHIR_RESOURCES = [
+  { key: "Patient", label: "Patient" },
+  { key: "Encounter", label: "Encounter" },
+  { key: "Condition", label: "Condition" },
+  { key: "Medication", label: "MedicationRequest" },
+  { key: "Observation", label: "Observation" },
+  { key: "Procedure", label: "Procedure" },
+  { key: "AllergyIntolerance", label: "AllergyIntolerance" },
+] as const;
+
 function LiveTransformationPage() {
   const mask = useMask();
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [patients, setPatients] = useState<Patient[] | null>(null);
+  const [patientFilter, setPatientFilter] = useState("");
   const [patientId, setPatientId] = useState("");
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
@@ -42,88 +58,330 @@ function LiveTransformationPage() {
   const [conversion, setConversion] = useState<FhirConversionResponse | null>(null);
   const [error, setError] = useState<unknown>(null);
 
-  const loadPatients = useCallback(async () => {
-    setLoading(true); setListError(null);
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setListError(null);
     try {
-      const rows = await api.listPatients();
+      const [rows, dash] = await Promise.all([
+        api.listPatients(),
+        api.getDashboardSummary().catch(() => null),
+      ]);
       setPatients(rows);
-      setPatientId((current) => rows.some((patient) => patient.concordId === current) ? current : rows[0]?.concordId ?? "");
+      if (dash) setSummary(dash);
+      setPatientId((current) =>
+        rows.some((patient) => patient.concordId === current)
+          ? current
+          : rows[0]?.concordId ?? ""
+      );
     } catch (e) {
       setListError(e instanceof Error ? e.message : "Unable to load patients.");
     } finally {
       setLoading(false);
     }
   }, []);
-  useEffect(() => { void loadPatients(); }, [loadPatients]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
 
   const submit = async () => {
     if (!patientId || submitting) return;
-    setConfirmationOpen(false); setSubmitting(true); setError(null); setConversion(null);
-    try { setConversion(await api.convertPatientToFhir(patientId)); }
-    catch (e) { setError(e); }
-    finally { setSubmitting(false); }
+    setConfirmationOpen(false);
+    setSubmitting(true);
+    setError(null);
+    setConversion(null);
+    try {
+      const res = await api.convertPatientToFhir(patientId);
+      setConversion(res);
+      const dash = await api.getDashboardSummary().catch(() => null);
+      if (dash) setSummary(dash);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSubmitting(false);
+    }
   };
+
   const errorMessage = error instanceof Error ? error.message : "FHIR conversion failed.";
-  const validationDetails = error instanceof ApiError && error.details && typeof error.details === "object" && "errors" in error.details
-    ? error.details.errors
-    : null;
+  const validationDetails =
+    error instanceof ApiError &&
+    error.details &&
+    typeof error.details === "object" &&
+    "errors" in error.details
+      ? error.details.errors
+      : null;
+
+  const filteredPatients = (patients ?? []).filter((p) => {
+    const q = patientFilter.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      p.concordId.toLowerCase().includes(q) ||
+      (mask.revealed && p.name.toLowerCase().includes(q))
+    );
+  });
+
+  const selectedPatient = (patients ?? []).find((p) => p.concordId === patientId) ?? null;
+  const fhirStatus = summary?.fhir.status ?? "unavailable";
+  const fhirTone = fhirStatus === "connected" ? "ok" : fhirStatus === "partial" ? "warn" : "err";
 
   return (
-    <>
-      <PageHeader title="FHIR Transformation" description="Generate, validate, and submit resources using the existing FastAPI conversion endpoint." />
-      <section className="panel p-4">
-        <p className="text-sm text-mute">This endpoint also creates resources in HAPI FHIR. There is no read-only transformation or validation endpoint.</p>
-        {loading ? <p role="status" className="mt-3 text-sm text-mute">Loading patients…</p>
-          : listError ? <div className="mt-3"><p role="alert" className="text-sm text-err">{listError}</p><button className="btn mt-2" onClick={() => void loadPatients()}>Retry</button></div>
-            : !patients?.length ? <p className="mt-3 text-sm text-mute">No patient records are available.</p>
-              : <div className="mt-3 flex flex-wrap items-end gap-3">
-                <label className="min-w-[18rem] text-sm text-mute">Concord patient
-                  <select className="field mt-1" value={patientId} onChange={(event) => { setPatientId(event.target.value); setConversion(null); setError(null); }}>
-                    {patients.map((patient) => <option key={patient.concordId} value={patient.concordId}>{mask.name(patient.name)} · {patient.concordId}</option>)}
-                  </select>
-                </label>
-                <button className="btn btn-primary" type="button" disabled={!patientId || submitting} onClick={() => setConfirmationOpen(true)}>
-                  {submitting ? "Submitting to HAPI…" : "Review HAPI submission"}
-                </button>
-              </div>}
+    <div className="space-y-6">
+      <PageHeader
+        title="FHIR Transformation & Exchange"
+        description="Convert PostgreSQL patient records to FHIR R4, validate clinical resources, and submit to HAPI FHIR."
+      >
+        <Status tone={mask.revealed ? "warn" : "ok"}>
+          <ShieldCheck aria-hidden className="h-3.5 w-3.5" />
+          {mask.revealed ? "PII Revealed (Logged)" : "PII Masked"}
+        </Status>
+        <button type="button" className="btn" disabled={loading} onClick={() => void loadData()}>
+          <RefreshCw aria-hidden className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+          <span>{loading ? "Refreshing…" : "Refresh"}</span>
+        </button>
+      </PageHeader>
+
+      <section aria-label="FHIR Overview" className="grid gap-4 sm:grid-cols-3">
+        <StatCard
+          label="HAPI FHIR R4 Status"
+          value={fhirStatus.toUpperCase()}
+          description={summary?.fhir.server ?? "HAPI FHIR R4 server"}
+          trend={fhirStatus === "connected" ? "Online" : "Check server"}
+          trendTone={fhirTone}
+          icon={Activity}
+        />
+        <StatCard
+          label="Total HAPI Resources"
+          value={summary ? summary.fhir.total_resources : "—"}
+          description="Live resource count from HAPI FHIR"
+          icon={FileCode2}
+        />
+        <StatCard
+          label="Supported Resource Types"
+          value={SUPPORTED_FHIR_RESOURCES.length}
+          description="Patient, Encounter, Condition, MedicationRequest, Observation, Procedure, AllergyIntolerance"
+          icon={Send}
+        />
       </section>
-      {error !== null && <section className="panel mt-4 p-4">
-        <h2 className="font-semibold text-err">Conversion or submission failed</h2>
-        <p role="alert" className="mt-2 text-sm">{errorMessage}</p>
-        {validationDetails !== null && <pre className="mt-3 max-h-80 overflow-auto rounded bg-canvas p-3 text-xs">{JSON.stringify(validationDetails, null, 2)}</pre>}
-        <p className="mt-3 text-xs text-mute">The backend creates the Patient resource before validating the clinical resources. A validation error may therefore occur after a Patient has already been created in HAPI.</p>
-      </section>}
-      {conversion && <section className="mt-4 space-y-4">
-        <div className="panel p-4">
-          <Status tone="ok">Conversion returned successfully</Status>
-          <p className="mt-2 text-sm">Backend generated {conversion.resource_count} resource(s). HAPI returned responses for {conversion.hapi.resource_count} submission(s); retrieval/persistence was not independently checked.</p>
-          <p className="mt-2 text-xs text-mute">The current endpoint validates generated clinical resources before submitting them. It does not validate the Patient resource.</p>
-          <p className="mt-1 break-all font-mono text-xs text-mute">HAPI Patient ID: {conversion.hapi_patient_id}</p>
+
+      {summary && (
+        <section className="panel p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-ink">Supported FHIR R4 Resources</h2>
+            <Status tone={fhirTone}>{fhirStatus}</Status>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+            {SUPPORTED_FHIR_RESOURCES.map(({ key, label }) => {
+              const count = summary.fhir.resource_counts[key] ?? null;
+              return (
+                <div key={key} className="rounded-xl border border-line bg-canvas/60 px-3 py-2.5">
+                  <div className="truncate text-xs font-medium text-mute">{label}</div>
+                  <div className="mt-1 text-lg font-bold text-ink">
+                    {count === null ? "—" : count.toLocaleString()}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      <section className="panel p-5">
+        <div className="border-b border-line pb-3">
+          <h2 className="text-sm font-semibold text-ink">Patient-to-FHIR Conversion &amp; HAPI Submission</h2>
+          <p className="mt-1 text-xs text-mute">
+            Converts the selected Concord patient into FHIR R4 resources, validates clinical resources, and submits them to HAPI FHIR.
+          </p>
         </div>
-        <section className="panel overflow-hidden">
-          <h2 className="border-b border-line p-3.5 font-semibold">FHIR resources returned by FastAPI</h2>
-          <div className="divide-y divide-line">{conversion.resources.map((resource, index) => (
-            <details key={`${resource.resourceType}-${String(resource.id ?? index)}`} className="p-3.5">
-              <summary className="cursor-pointer font-medium">{resource.resourceType}{resource.id ? `/${String(resource.id)}` : ""}</summary>
-              {mask.revealed ? <pre className="mt-2 max-h-96 overflow-auto rounded bg-canvas p-3 text-xs">{JSON.stringify(resource, null, 2)}</pre> : <p className="mt-2 text-sm text-mute">FHIR payload hidden while patient privacy masking is active. Reveal details with a reason to view it.</p>}
-            </details>
-          ))}</div>
+
+        {loading ? (
+          <LoadingSkeleton rows={3} />
+        ) : listError ? (
+          <ErrorState message={listError} onRetry={() => void loadData()} />
+        ) : !patients?.length ? (
+          <EmptyState title="No patient records available" hint="Ingest hospital datasets first." />
+        ) : (
+          <div className="mt-4 grid gap-5 lg:grid-cols-12">
+            <div className="space-y-3 lg:col-span-7">
+              <div className="flex items-center gap-2 rounded-lg border border-line bg-canvas px-3 py-1.5 focus-within:border-action">
+                <Search aria-hidden className="h-4 w-4 shrink-0 text-mute" />
+                <input
+                  type="search"
+                  aria-label="Filter patients"
+                  placeholder={mask.revealed ? "Filter by name or Concord ID..." : "Filter by Concord ID..."}
+                  value={patientFilter}
+                  onChange={(e) => setPatientFilter(e.target.value)}
+                  className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-mute outline-none"
+                />
+              </div>
+
+              <label className="block text-xs font-semibold text-ink">
+                Select Concord Patient ({filteredPatients.length})
+                <select
+                  className="field mt-1.5"
+                  value={patientId}
+                  onChange={(event) => {
+                    setPatientId(event.target.value);
+                    setConversion(null);
+                    setError(null);
+                  }}
+                >
+                  {filteredPatients.map((patient) => (
+                    <option key={patient.concordId} value={patient.concordId}>
+                      {mask.name(patient.name)} · {patient.concordId}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <button
+                className="btn btn-primary"
+                type="button"
+                disabled={!patientId || submitting}
+                onClick={() => setConfirmationOpen(true)}
+              >
+                <Send aria-hidden className="h-4 w-4" />
+                <span>{submitting ? "Submitting to HAPI…" : "Review & Submit to HAPI"}</span>
+              </button>
+            </div>
+
+            {selectedPatient && (
+              <div className="rounded-xl border border-line bg-canvas/50 p-4 lg:col-span-5">
+                <div className="text-xs font-semibold uppercase tracking-wider text-mute">
+                  Selected Patient
+                </div>
+                <dl className="mt-2.5 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-xs">
+                  <dt className="text-mute">Concord ID</dt>
+                  <dd className="break-all font-mono font-semibold text-ink">{selectedPatient.concordId}</dd>
+                  <dt className="text-mute">Name</dt>
+                  <dd className="font-medium text-ink">{mask.name(selectedPatient.name)}</dd>
+                  <dt className="text-mute">DOB</dt>
+                  <dd className="text-ink">{mask.dob(selectedPatient.dob)}</dd>
+                  <dt className="text-mute">Gender</dt>
+                  <dd className="capitalize text-ink">{selectedPatient.gender || "—"}</dd>
+                </dl>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {error !== null && (
+        <section className="panel border-err/30 p-5" role="alert">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-err">Conversion, Validation, or HAPI Submission Failed</h2>
+            <Status tone="err">Failed</Status>
+          </div>
+          <p className="mt-2 text-sm text-ink">{errorMessage}</p>
+          {validationDetails !== null && (
+            <pre className="mt-3 max-h-80 overflow-auto rounded-xl border border-line bg-canvas p-3 text-xs">
+              {JSON.stringify(validationDetails, null, 2)}
+            </pre>
+          )}
+          <p className="mt-3 text-xs text-mute">
+            Note: The backend creates the Patient resource before validating clinical resources. A validation or HAPI error may occur after a Patient resource was sent.
+          </p>
         </section>
-        <section className="panel overflow-hidden">
-          <h2 className="border-b border-line p-3.5 font-semibold">HAPI responses returned by FastAPI</h2>
-          <div className="divide-y divide-line">{conversion.hapi.resources.map((entry, index) => (
-            <details key={`${entry.resourceType}-${entry.hapi_resource_id ?? index}`} className="p-3.5">
-              <summary className="cursor-pointer font-medium">{entry.resourceType} · HAPI ID: {entry.hapi_resource_id ?? "Not returned"}</summary>
-              {mask.revealed ? <pre className="mt-2 max-h-96 overflow-auto rounded bg-canvas p-3 text-xs">{JSON.stringify(entry.response, null, 2)}</pre> : <p className="mt-2 text-sm text-mute">FHIR payload hidden while patient privacy masking is active. Reveal details with a reason to view it.</p>}
-            </details>
-          ))}</div>
+      )}
+
+      {conversion && (
+        <section className="space-y-4">
+          <div className="panel p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Status tone="ok">Converted ({conversion.resource_count})</Status>
+                <Status tone="ok">Validated</Status>
+                <Status tone="ok">HAPI Submitted ({conversion.hapi.resource_count})</Status>
+              </div>
+              <span className="font-mono text-xs text-mute">
+                HAPI Patient ID: {conversion.hapi_patient_id}
+              </span>
+            </div>
+            <p className="mt-3 text-sm text-ink">
+              Backend generated {conversion.resource_count} FHIR R4 resource(s) and HAPI returned {conversion.hapi.resource_count} submission response(s).
+            </p>
+          </div>
+
+          <section className="panel overflow-hidden">
+            <h2 className="border-b border-line px-5 py-3.5 text-sm font-semibold text-ink">
+              Generated FHIR R4 Resources
+            </h2>
+            <div className="divide-y divide-line">
+              {conversion.resources.map((resource, index) => (
+                <details
+                  key={`${resource.resourceType}-${String(resource.id ?? index)}`}
+                  className="px-5 py-3.5"
+                >
+                  <summary className="cursor-pointer text-sm font-medium text-ink">
+                    {resource.resourceType}
+                    {resource.id ? `/${String(resource.id)}` : ""}
+                  </summary>
+                  {mask.revealed ? (
+                    <pre className="mt-2 max-h-96 overflow-auto rounded-xl bg-canvas p-3 text-xs">
+                      {JSON.stringify(resource, null, 2)}
+                    </pre>
+                  ) : (
+                    <p className="mt-2 text-xs text-mute">
+                      FHIR payload hidden while patient privacy masking is active. Reveal details with a reason to view it.
+                    </p>
+                  )}
+                </details>
+              ))}
+            </div>
+          </section>
+
+          <section className="panel overflow-hidden">
+            <h2 className="border-b border-line px-5 py-3.5 text-sm font-semibold text-ink">
+              HAPI FHIR Submission Responses
+            </h2>
+            <div className="divide-y divide-line">
+              {conversion.hapi.resources.map((entry, index) => (
+                <details
+                  key={`${entry.resourceType}-${entry.hapi_resource_id ?? index}`}
+                  className="px-5 py-3.5"
+                >
+                  <summary className="cursor-pointer text-sm font-medium text-ink">
+                    {entry.resourceType} · HAPI ID: {entry.hapi_resource_id ?? "Not returned"}
+                  </summary>
+                  {mask.revealed ? (
+                    <pre className="mt-2 max-h-96 overflow-auto rounded-xl bg-canvas p-3 text-xs">
+                      {JSON.stringify(entry.response, null, 2)}
+                    </pre>
+                  ) : (
+                    <p className="mt-2 text-xs text-mute">
+                      HAPI response hidden while patient privacy masking is active.
+                    </p>
+                  )}
+                </details>
+              ))}
+            </div>
+          </section>
         </section>
-      </section>}
-      <Modal open={confirmationOpen} title="Submit FHIR resources to HAPI?" onClose={() => setConfirmationOpen(false)} footer={<><button className="btn" onClick={() => setConfirmationOpen(false)}>Cancel</button><button className="btn btn-danger" disabled={submitting} onClick={() => void submit()}>Submit to HAPI</button></>}>
-        <p className="text-sm text-mute">This action creates a Patient and the available clinical resources in HAPI. Repeating it may create duplicates; the backend does not provide an idempotency guarantee.</p>
-        <p className="text-sm text-mute">The current endpoint sends the Patient before validating clinical resources. If that later validation fails, the Patient may still have been created.</p>
+      )}
+
+      <Modal
+        open={confirmationOpen}
+        title="Submit FHIR resources to HAPI?"
+        onClose={() => setConfirmationOpen(false)}
+        footer={
+          <>
+            <button className="btn" onClick={() => setConfirmationOpen(false)}>
+              Cancel
+            </button>
+            <button
+              className="btn btn-danger"
+              disabled={submitting}
+              onClick={() => void submit()}
+            >
+              Submit to HAPI
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm text-mute">
+          This action creates a Patient and clinical resources in HAPI FHIR. Repeating it may create duplicates.
+        </p>
       </Modal>
-    </>
+    </div>
   );
 }
 

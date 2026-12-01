@@ -9,7 +9,7 @@ import { useStore } from "@/lib/store";
 import type { AuditEvent } from "@/lib/types";
 
 const EVENTS = ["Signed in", "Signed out", "Re-authenticated", "Session locked", "Session unlocked", "Patient data revealed", "Patient data hidden", "Session revoked", "Account locked", "Thresholds changed", "Thresholds updated", "Idle timeout changed"];
-const ACTIVE = ["Patient details masked by default", "Reveal needs a reason, lasts 5 minutes, and is logged", "Password and code check before unlinking and threshold changes", "Idle warning, then lock", "Every sign-in, reveal and decision is logged", "Values are rendered as text, never HTML", "Watermark with user and time", "Security headers and a content security policy (next.config.mjs)"];
+const ACTIVE = ["Patient details masked by default", "Reveal needs a reason, lasts 5 minutes, and is logged", "Password and code check before unlinking and threshold changes", "Idle warning, then lock", "Every sign-in, reveal and decision is logged", "Values are rendered as text, never HTML", "Security headers and a content security policy (next.config.mjs)"];
 const BACKEND = ["JWT bearer authentication with Argon2id password hashing", "Role checks on every request, not just hidden buttons", "Masking and reveal enforced in the API, not the browser", "Per-hospital data isolation and encryption in transit and at rest", "Tamper-evident hash-chained audit logs", "Private HAPI FHIR behind FastAPI only", "Uploads checked and parsed on the server"];
 
 export default function SecurityPage() {

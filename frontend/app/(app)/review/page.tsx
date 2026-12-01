@@ -2,10 +2,14 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
+import { ClipboardCheck, RefreshCw, Search, ShieldCheck } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { ConfidenceMeter } from "@/components/ui/ConfidenceMeter";
 import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
+import { LoadingSkeleton } from "@/components/ui/LoadingSkeleton";
 import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { StatCard } from "@/components/ui/StatCard";
 import { Status } from "@/components/ui/Status";
 import { TierChip } from "@/components/healthcare/Case";
 import { api, ApiError, isMock } from "@/lib/api";
@@ -155,6 +159,9 @@ function PatientReviewComparison({ item }: { item: PendingReview }) {
   </div>;
 }
 
+const RISK_FILTERS = ["All", "High Risk (<75%)", "Medium (75-89%)", "High (>=90%)"] as const;
+const PAGE_SIZE = 10;
+
 function LiveReviewPage() {
   const { user } = useStore();
   const mask = useMask();
@@ -167,6 +174,9 @@ function LiveReviewPage() {
   const [expandedId, setExpandedId] = useState<MatchResultId | null>(null);
   const [confirmAction, setConfirmAction] = useState<{ item: PendingReview; decision: "MATCH" | "NO_MATCH" } | null>(null);
   const [correctionNote, setCorrectionNote] = useState("");
+  const [q, setQ] = useState("");
+  const [riskFilter, setRiskFilter] = useState<(typeof RISK_FILTERS)[number]>("All");
+  const [page, setPage] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -214,38 +224,122 @@ function LiveReviewPage() {
     }
   };
 
+  const filtered = items.filter((item) => {
+    const pct = item.confidence <= 1 ? item.confidence * 100 : item.confidence;
+    if (riskFilter === "High Risk (<75%)" && pct >= 75) return false;
+    if (riskFilter === "Medium (75-89%)" && (pct < 75 || pct >= 90)) return false;
+    if (riskFilter === "High (>=90%)" && pct < 90) return false;
+    const query = q.trim().toLowerCase();
+    if (!query) return true;
+    return `${item.match_result_id} ${item.concord_patient_id_a} ${item.concord_patient_id_b} ${item.matched_fields.join(" ")} ${item.conflicting_fields.join(" ")}`
+      .toLowerCase()
+      .includes(query);
+  });
+
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const cur = Math.min(page, pages - 1);
+  const slice = filtered.slice(cur * PAGE_SIZE, cur * PAGE_SIZE + PAGE_SIZE);
+  const highRiskCount = items.filter((i) => (i.confidence <= 1 ? i.confidence * 100 : i.confidence) < 75).length;
+
   return (
-    <>
-      <PageHeader title="Review Queue" description="Review AI-flagged patient matches and record a human decision." />
-      {notice && <p role="status" className="mb-3 rounded border border-line bg-surf p-3 text-sm text-ok">{notice}</p>}
-      {error && <div role="alert" className="mb-3 rounded border border-err bg-errbg p-3 text-sm text-err">{error}<button className="btn ml-3" onClick={() => void load()}>Retry</button></div>}
-      <section className="panel">
-        {loading && !items.length ? <Skeleton rows={5} /> : !loading && !error && !items.length ? <EmptyState title="No pending reviews." hint="New AI REVIEW decisions will appear here." /> : items.length > 0 && (
-          <div className="max-h-[70vh] overflow-auto"><table className="w-full text-[13px]">
-            <thead><tr>{["Match result", "Concord patient A", "Concord patient B", "AI decision", "Confidence", "Matched fields", "Conflicting fields", "Reason", "Created", "Patient details", "Decision"].map((heading) => <th key={heading} scope="col" className="th sticky top-0 bg-surf">{heading}</th>)}</tr></thead>
-            <tbody>{items.map((item) => <Fragment key={item.match_result_id}><tr className="align-top hover:bg-canvas">
-              <td className="td font-mono text-xs">{item.match_result_id}</td>
-              <td className="td font-mono text-xs">{item.concord_patient_id_a}</td>
-              <td className="td font-mono text-xs">{item.concord_patient_id_b}</td>
-              <td className="td"><Status tone="warn">{item.ai_decision}</Status></td>
-              <td className="td">{(item.confidence * 100).toFixed(1)}%</td>
-              <td className="td">{item.matched_fields.length ? item.matched_fields.join(", ") : "None"}</td>
-              <td className="td">{item.conflicting_fields.length ? item.conflicting_fields.join(", ") : "None"}</td>
-              <td className="td">{item.reason ? mask.revealed ? item.reason : "Hidden while patient privacy masking is active." : "No reason provided"}</td>
-              <td className="td whitespace-nowrap">{new Date(item.created_at).toLocaleString()}</td>
-              <td className="td"><button className="btn whitespace-nowrap" aria-expanded={expandedId === item.match_result_id} onClick={() => setExpandedId(expandedId === item.match_result_id ? null : item.match_result_id)}>{expandedId === item.match_result_id ? "Hide details" : "Compare details"}</button></td>
-              <td className="td whitespace-nowrap"><div className="flex gap-1">
-                <button className="btn btn-primary" disabled={busy !== null} onClick={() => { setCorrectionNote(""); setConfirmAction({ item, decision: "MATCH" }); }}>{busy === item.match_result_id ? "Saving…" : "Confirm match"}</button>
-                <button className="btn btn-danger" disabled={busy !== null} onClick={() => { setCorrectionNote(""); setConfirmAction({ item, decision: "NO_MATCH" }); }}>Reject match</button>
-              </div></td>
-            </tr>{expandedId === item.match_result_id && <tr><td className="td bg-canvas" colSpan={11}><PatientReviewComparison item={item} /></td></tr>}</Fragment>)}</tbody>
-          </table></div>
+    <div className="space-y-6">
+      <PageHeader title="Review Queue" description="Review AI-flagged patient matches and record a human decision.">
+        <Status tone={mask.revealed ? "warn" : "ok"}>
+          <ShieldCheck aria-hidden className="h-3.5 w-3.5" />
+          {mask.revealed ? "PII Revealed (Logged)" : "PII Masked"}
+        </Status>
+        <button type="button" className="btn" disabled={loading} onClick={() => void load()}>
+          <RefreshCw aria-hidden className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+          <span>{loading ? "Refreshing…" : "Refresh"}</span>
+        </button>
+      </PageHeader>
+
+      <section aria-label="Review queue summary" className="grid gap-4 sm:grid-cols-3">
+        <StatCard label="Pending Reviews" value={items.length} description="Awaiting human verification" icon={ClipboardCheck} />
+        <StatCard
+          label="High Risk (<75%)"
+          value={highRiskCount}
+          description="Lower-confidence matches requiring closer inspection"
+          trend={highRiskCount > 0 ? "Priority" : "None"}
+          trendTone={highRiskCount > 0 ? "warn" : "ok"}
+        />
+        <StatCard label="Reviewed This Session" value={completed.length} description="Decisions recorded in this session" />
+      </section>
+
+      {notice && <p role="status" className="rounded-xl border border-ok/30 bg-okbg p-3.5 text-sm font-medium text-ok">{notice}</p>}
+      {error && <div role="alert" className="rounded-xl border border-err/30 bg-errbg p-3.5 text-sm text-err">{error}<button className="btn ml-3" onClick={() => void load()}>Retry</button></div>}
+
+      <section className="panel overflow-hidden">
+        <div className="flex flex-wrap items-center gap-3 border-b border-line bg-canvas/40 p-4">
+          <div className="flex min-w-[240px] flex-1 items-center gap-2 rounded-lg border border-line bg-surf px-3 py-1.5 focus-within:border-action">
+            <Search aria-hidden className="h-4 w-4 shrink-0 text-mute" />
+            <input
+              type="search"
+              aria-label="Search review queue"
+              placeholder="Search by match ID, patient ID, or field..."
+              className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-mute outline-none"
+              value={q}
+              onChange={(e) => { setQ(e.target.value); setPage(0); }}
+            />
+          </div>
+          <label className="flex items-center gap-1.5 text-xs font-medium text-mute">
+            <span>Confidence band</span>
+            <select
+              aria-label="Filter by confidence band"
+              className="rounded-lg border border-line bg-surf px-2.5 py-1.5 text-xs font-medium text-ink"
+              value={riskFilter}
+              onChange={(e) => { setRiskFilter(e.target.value as (typeof RISK_FILTERS)[number]); setPage(0); }}
+            >
+              {RISK_FILTERS.map((f) => <option key={f} value={f}>{f}</option>)}
+            </select>
+          </label>
+        </div>
+
+        {loading && !items.length ? <LoadingSkeleton rows={5} /> : !loading && !error && !slice.length ? (
+          <EmptyState
+            title={items.length ? "No matching review cases" : "No pending reviews"}
+            hint={items.length ? "Adjust your search or confidence filter." : "New AI REVIEW decisions will appear here."}
+            action={items.length ? <button type="button" className="btn" onClick={() => { setQ(""); setRiskFilter("All"); setPage(0); }}>Clear filters</button> : undefined}
+          />
+        ) : (
+          <>
+            <div className="max-h-[70vh] overflow-auto"><table className="w-full text-[13px]">
+              <thead><tr>{["Match Result", "Patient A", "Patient B", "AI Decision", "Confidence", "Matched Fields", "Conflicting Fields", "Reason", "Created", "Details", "Decision"].map((heading) => <th key={heading} scope="col" className="th sticky top-0 bg-surf">{heading}</th>)}</tr></thead>
+              <tbody>{slice.map((item) => {
+                const pct = Math.round(item.confidence <= 1 ? item.confidence * 100 : item.confidence);
+                return <Fragment key={item.match_result_id}><tr className="align-top hover:bg-canvas/70">
+                  <td className="td font-mono text-xs">{item.match_result_id}</td>
+                  <td className="td font-mono text-xs">{item.concord_patient_id_a}</td>
+                  <td className="td font-mono text-xs">{item.concord_patient_id_b}</td>
+                  <td className="td"><Status tone="warn">{item.ai_decision}</Status></td>
+                  <td className="td min-w-[110px]"><ConfidenceMeter value={pct} /></td>
+                  <td className="td">{item.matched_fields.length ? <div className="flex flex-wrap gap-1">{item.matched_fields.map((f) => <Status key={f} tone="ok">{f}</Status>)}</div> : <span className="text-xs text-mute">None</span>}</td>
+                  <td className="td">{item.conflicting_fields.length ? <div className="flex flex-wrap gap-1">{item.conflicting_fields.map((f) => <Status key={f} tone="err">{f}</Status>)}</div> : <span className="text-xs text-mute">None</span>}</td>
+                  <td className="td max-w-[220px]">{item.reason ? mask.revealed ? item.reason : "Hidden while patient privacy masking is active." : "No reason provided"}</td>
+                  <td className="td whitespace-nowrap text-xs text-mute">{new Date(item.created_at).toLocaleString()}</td>
+                  <td className="td"><button className="btn whitespace-nowrap px-2.5 py-1 text-xs" aria-expanded={expandedId === item.match_result_id} onClick={() => setExpandedId(expandedId === item.match_result_id ? null : item.match_result_id)}>{expandedId === item.match_result_id ? "Hide" : "Compare"}</button></td>
+                  <td className="td whitespace-nowrap"><div className="flex gap-1.5">
+                    <button className="btn btn-primary px-2.5 py-1 text-xs" disabled={busy !== null} onClick={() => { setCorrectionNote(""); setConfirmAction({ item, decision: "MATCH" }); }}>{busy === item.match_result_id ? "Saving…" : "Confirm"}</button>
+                    <button className="btn btn-danger px-2.5 py-1 text-xs" disabled={busy !== null} onClick={() => { setCorrectionNote(""); setConfirmAction({ item, decision: "NO_MATCH" }); }}>Reject</button>
+                  </div></td>
+                </tr>{expandedId === item.match_result_id && <tr><td className="td bg-canvas" colSpan={11}><PatientReviewComparison item={item} /></td></tr>}</Fragment>;
+              })}</tbody>
+            </table></div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-canvas/30 px-4 py-3 text-xs text-mute">
+              <span>Showing <strong>{cur * PAGE_SIZE + 1}</strong>–<strong>{cur * PAGE_SIZE + slice.length}</strong> of <strong>{filtered.length}</strong> pending reviews</span>
+              <div className="flex items-center gap-2">
+                <button type="button" className="btn px-3 py-1 text-xs" disabled={cur === 0} onClick={() => setPage(cur - 1)}>Previous</button>
+                <span className="px-1 font-medium text-ink">Page {cur + 1} of {pages}</span>
+                <button type="button" className="btn px-3 py-1 text-xs" disabled={cur >= pages - 1} onClick={() => setPage(cur + 1)}>Next</button>
+              </div>
+            </div>
+          </>
         )}
       </section>
-      {!!completed.length && <section className="panel animate-fade-in mt-4 p-4">
-        <h2 className="font-semibold">Recently reviewed</h2>
+      {!!completed.length && <section className="panel animate-fade-in p-5">
+        <h2 className="text-sm font-semibold text-ink">Recently Reviewed</h2>
         <p className="mt-1 text-xs text-mute">Submit or retrieve feedback using the review ID returned by the decision API.</p>
-        <div className="mt-3 space-y-3">{completed.map((review) => <article key={review.review_id} className="rounded border border-line p-3">
+        <div className="mt-3 space-y-3">{completed.map((review) => <article key={review.review_id} className="rounded-xl border border-line p-3.5">
           <p className="text-sm"><b>{review.human_decision}</b> · Match result <span className="font-mono">{review.match_result_id}</span></p>
           <p className="text-xs text-mute">Review ID: <span className="font-mono">{review.review_id}</span>{review.linked_concord_patient_id && <> · Linked patient: <span className="font-mono">{review.linked_concord_patient_id}</span></>}{review.reviewed_at && ` · ${new Date(review.reviewed_at).toLocaleString()}`}</p>
           <FeedbackPanel reviewId={review.review_id} />
@@ -294,7 +388,7 @@ function LiveReviewPage() {
           </>
         )}
       </Modal>
-    </>
+    </div>
   );
 }
 

@@ -14,8 +14,10 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from app.core.audit import get_audit_events, verify_audit_integrity
+from app.core.database import get_db
 from app.core.security import require_roles
 from app.models.user import User
+from sqlalchemy.orm import Session
 
 router = APIRouter(
     prefix="/audit",
@@ -50,6 +52,7 @@ def list_audit_events(
     user: str | None = Query(default=None, description="Filter by user email/identifier"),
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("Administrator", "Auditor")),
 ):
     """Admin-only: Retrieve tamper-evident audit events (newest first).
@@ -61,18 +64,20 @@ def list_audit_events(
         user=user,
         limit=limit,
         offset=offset,
+        db=db,
     )
 
 
 @router.get("/verify", response_model=AuditVerificationResponse)
 def verify_audit_log_integrity(
+    db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("Administrator", "Auditor")),
 ):
     """Admin-only: Verify cryptographic hash-chain integrity of the audit trail.
     
     Ordinary reviewers / non-admins are rejected with HTTP 403 Forbidden.
     """
-    valid, count, err = verify_audit_integrity()
+    valid, count, err = verify_audit_integrity(db=db)
     return AuditVerificationResponse(
         verified=valid,
         total_events=count,

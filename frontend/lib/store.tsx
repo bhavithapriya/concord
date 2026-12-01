@@ -93,15 +93,24 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
     const handleUnauthorized = () => doSignOut();
     window.addEventListener("concord:unauthorized", handleUnauthorized);
     if (isMock || !getAuthToken()) {
+      setUser(null);
       setAuthReady(true);
     } else {
       getCurrentUser()
         .then((authUser) => {
+          if (authUser.is_active === false) {
+            logout();
+            setUser(null);
+            setError("Your account is inactive. Contact an administrator.");
+            return;
+          }
           const name = authUser.email.split("@")[0].replace(/[._]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) || "User";
           const role: Role = authUser.role ?? (authUser.is_admin ? "Administrator" : "Clinical Reviewer");
           setUser({ name, email: authUser.email, role });
         })
         .catch((e: unknown) => {
+          logout();
+          setUser(null);
           if (!(e instanceof ApiError && e.status === 401)) {
             setError(e instanceof Error ? e.message : "Unable to validate the saved session.");
           }
@@ -171,6 +180,10 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
       if (!isMock) {
         try {
           const authUser = await authenticate(email.trim(), password);
+          if (authUser.is_active === false) {
+            logout();
+            return "Your account is inactive. Contact an administrator.";
+          }
           const liveUser: User = {
             name: authUser.email.split("@")[0].replace(/[._]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) || "User",
             email: authUser.email,
@@ -221,5 +234,14 @@ export function AppStoreProvider({ children }: { children: ReactNode }) {
 /** Masking helpers: sensitive values are masked unless the user revealed them with a reason. */
 export function useMask() {
   const { revealed } = useStore();
-  return useMemo(() => ({ revealed, field: (l: FieldLabel, v: string) => (revealed ? v : maskField(l, v)), name: (v: string) => (revealed ? v : maskName(v)), dob: (v: string) => (revealed ? v : maskDob(v)) }), [revealed]);
+  const show = (v: string | null | undefined) => (v && v.trim() ? v : "—");
+  return useMemo(
+    () => ({
+      revealed,
+      field: (l: FieldLabel, v: string | null | undefined) => (revealed ? show(v) : maskField(l, v)),
+      name: (v: string | null | undefined) => (revealed ? show(v) : maskName(v)),
+      dob: (v: string | null | undefined) => (revealed ? show(v) : maskDob(v)),
+    }),
+    [revealed]
+  );
 }

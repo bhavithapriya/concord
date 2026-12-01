@@ -81,3 +81,47 @@
 
 Before marking a task complete, attach evidence such as a passing test, API response, screenshot, sample output, commit or validated FHIR resource.
 Record blockers and dependencies clearly, then hand off the verified output to the relevant team member for integration.
+
+
+---
+
+## Terminology Persistence & UI Integration — 2026-11-30
+
+- **Implemented & Verified:**
+  - Persistent models `TerminologyMapping` and `TerminologyMappingHistory` in `backend/app/models/terminology.py`, with Alembic migration `20261130_add_terminology_mappings`.
+  - Terminology service (`backend/app/services/terminology_service.py`) supporting SNOMED CT, LOINC, ICD-10, RxNorm, and UCUM reference validation without fabricating codes.
+  - RBAC-protected API router (`backend/app/api/v1/terminology.py`) mounted at `/api/v1/terminology/`.
+  - Frontend integration in `frontend/app/(app)/terminology/page.tsx` and `frontend/lib/api.ts` replacing `useWork` demo state.
+  - Test evidence: `pytest tests/test_terminology_api.py tests/test_rbac_roles.py tests/test_fhir_observation.py -v` (**15 passed**); `npm --prefix frontend run typecheck` (**PASS**).
+
+## Analytics, Hospitals & Frontend QA — 2026-11-30
+
+- **Analytics:** Added optional `start_date`/`end_date` filters to `GET /api/v1/dashboard/summary` and updated `frontend/app/(app)/analytics/page.tsx` to distinguish unavailable HAPI FHIR from zero records.
+- **Hospitals:** Implemented `HospitalRegistry` (`backend/app/models/hospital.py`), Alembic migration `20261130_add_hospital_registry`, RBAC-protected `/api/v1/hospitals/` router (`backend/app/api/v1/hospitals.py`), and live UI (`frontend/app/(app)/hospitals/page.tsx`).
+- **Verification:**
+  - `pytest tests/test_analytics_and_hospitals.py tests/test_terminology_api.py tests/test_rbac_roles.py -v` (**16 passed**)
+  - `npm --prefix frontend run typecheck` (**PASS**)
+
+## Milestone 1 — AI–FastAPI Integration Audit — 2026-11-30
+
+- **Offline Test Evidence:** `tests/test_matching_run.py`, `tests/test_human_review_graph.py`, `tests/test_reviews.py`, `tests/test_e2e_workflow_integration.py` (**33 passed**); `tests/test_ai_error_handling.py` (**8 passed**).
+- **Live Blockers:** Live OpenRouter Nemotron LLM & live PostgreSQL (`localhost:5432` offline).
+
+## Milestone 2 — AI Evaluation, Ground Truth & Performance Metrics — 2026-11-30
+
+- **Implemented & Tested:** `calculate_clinical_evaluation_metrics` & `generate_evaluation_reports` (`ai/evaluation/metrics.py`); `pytest tests/test_evaluation_metrics.py -v` (**9 passed**).
+- **Live LLM Evaluation:** Separate; not run in this offline environment.
+- **Final 14-Case Dataset Evaluation (`BASELINE_DATASET_EXPECTATIONS`):** `docs/evidence/milestone2_evaluation_report.json` & `docs/evidence/milestone2_evaluation_report.md` (`total_cases=14`, `TRUE_MATCH=2`, `TRUE_NON_MATCH=2`, `AMBIGUOUS=10`, `automatic_decision_coverage=0.2857`).
+
+## Milestone 3 — Backend Reliability, PostgreSQL Integrity & API Audit — 2026-11-30
+
+- **Alembic Head:** `20261130_add_hospital_registry (head)`.
+- **Offline Regression:** **63 passed** across matching, human review, RBAC, terminology, analytics, hospitals, FHIR, AI error handling, and evaluation metrics.
+- **PostgreSQL (`localhost:5432`):** **BLOCKED** (offline; `tests/test_reviews_pg_concurrency.py` 5 failed with `ConnectionTimeout`).
+- **Targeted Verification (2026-11-30):** Alembic ancestry verified (`20261126_unique_review_match_result` → `20261126_add_user_role` → `20261130_add_terminology_mappings` → `20261130_add_hospital_registry (head)`); `auto_apply_match` not exposed on `POST /api/v1/matching/run`; PostgreSQL (`localhost:5432`) remains **BLOCKED** in sandbox.
+
+## Milestone 4 — Frontend Workflow Integration & Browser QA — 2026-11-30
+
+- **Browser CDP QA:** Executed against `http://localhost:3000` via Chrome CDP (`127.0.0.1:9222`, Chrome 158.0.8127.88) across all 17 routes.
+- **PostgreSQL:** `localhost:5432` reachable on host; `alembic` head `20261130_add_hospital_registry`; `tests/test_reviews_pg_concurrency.py` **5 passed**.
+- **HAPI FHIR:** **BLOCKED** (`localhost:8080` offline).

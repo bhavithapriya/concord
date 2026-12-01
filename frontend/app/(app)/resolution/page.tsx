@@ -90,11 +90,15 @@ function LiveMatchingPage() {
   const mask = useMask();
   const [sourcesA, setSourcesA] = useState<PatientSourceRecord[]>([]);
   const [sourcesB, setSourcesB] = useState<PatientSourceRecord[]>([]);
+  const [filterA, setFilterA] = useState("");
+  const [filterB, setFilterB] = useState("");
   const [sourcesLoading, setSourcesLoading] = useState(true);
   const [sourcesError, setSourcesError] = useState<string | null>(null);
-  const [patientA, setPatientA] = useState(""), [patientB, setPatientB] = useState("");
+  const [patientA, setPatientA] = useState("");
+  const [patientB, setPatientB] = useState("");
   const [result, setResult] = useState<MatchingResponse | null>(null);
-  const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const loadSources = useCallback(async () => {
     setSourcesLoading(true);
@@ -120,9 +124,17 @@ function LiveMatchingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const filteredA = sourcesA.filter((s) =>
+    `${s.source_patient_id} ${s.source_record_id}`.toLowerCase().includes(filterA.trim().toLowerCase())
+  );
+  const filteredB = sourcesB.filter((s) =>
+    `${s.source_patient_id} ${s.source_record_id}`.toLowerCase().includes(filterB.trim().toLowerCase())
+  );
+
   const run = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const sourceA = patientA.trim(), sourceB = patientB.trim();
+    const sourceA = patientA.trim();
+    const sourceB = patientB.trim();
     if (!isSourceRecordId(sourceA) || !isSourceRecordId(sourceB)) {
       setError("Select or enter valid PatientSource source-record UUIDs for both records.");
       return;
@@ -131,90 +143,287 @@ function LiveMatchingPage() {
       setError("Choose two different source records.");
       return;
     }
-    setBusy(true); setError(null); setResult(null);
+    setBusy(true);
+    setError(null);
+    setResult(null);
     try {
       const res = await api.runMatching({ patient_a_id: sourceA, patient_b_id: sourceB });
       setResult(res);
       window.dispatchEvent(new Event("concord:reviews-updated"));
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "The matching request failed. Check the connection and try again.");
+      setError(
+        e instanceof ApiError
+          ? e.message
+          : "The matching request failed. Check the connection and try again."
+      );
     } finally {
       setBusy(false);
     }
   };
 
+  const confidencePct = result
+    ? Math.round(result.confidence <= 1 ? result.confidence * 100 : result.confidence)
+    : 0;
+
   return (
-    <>
-      <PageHeader title="Identity Resolution" description="Run the live AI patient-matching workflow across ingested hospital source records." />
-      <section className="panel animate-fade-in p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-semibold">Select cross-hospital source records</h2>
-            <p className="mt-1 text-sm text-mute">Choose one Hospital A record and one Hospital B record, or enter source-record UUIDs directly.</p>
-          </div>
-          <button type="button" className="btn" disabled={sourcesLoading} onClick={() => void loadSources()}>
-            {sourcesLoading ? "Refreshing…" : "Refresh sources"}
-          </button>
+    <div className="space-y-6">
+      <PageHeader
+        title="Identity Resolution"
+        description="Compare cross-hospital patient source records using the LangGraph AI matching workflow."
+      >
+        <button
+          type="button"
+          className="btn"
+          disabled={sourcesLoading}
+          onClick={() => void loadSources()}
+        >
+          {sourcesLoading ? "Refreshing…" : "Refresh sources"}
+        </button>
+      </PageHeader>
+
+      <section className="panel p-5">
+        <div>
+          <h2 className="text-sm font-semibold text-ink">Select Cross-Hospital Source Records</h2>
+          <p className="mt-1 text-xs text-mute">
+            Choose one Hospital A record and one Hospital B record, or enter source-record UUIDs directly.
+          </p>
         </div>
-        {sourcesError && <p role="alert" className="mt-3 rounded bg-errbg p-3 text-sm text-err">{sourcesError}</p>}
-        <form className="mt-4 grid gap-4 md:grid-cols-2" onSubmit={(event) => void run(event)}>
-          <div>
+
+        {sourcesError && (
+          <div className="mt-3">
+            <ErrorState message={sourcesError} onRetry={() => void loadSources()} />
+          </div>
+        )}
+
+        <form className="mt-4 grid gap-5 md:grid-cols-2" onSubmit={(event) => void run(event)}>
+          <div className="rounded-xl border border-line bg-canvas/50 p-4">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-ink">
+                Hospital A Source
+              </span>
+              <Status tone="info">{filteredA.length} records</Status>
+            </div>
             {sourcesA.length > 0 && (
-              <label className="block text-sm text-mute">Hospital A source record
-                <select className="field mt-1" value={patientA} onChange={(e) => setPatientA(e.target.value)}>
-                  {sourcesA.map((s) => (
+              <>
+                <input
+                  type="search"
+                  aria-label="Filter Hospital A records"
+                  placeholder="Filter Hospital A by ID..."
+                  value={filterA}
+                  onChange={(e) => setFilterA(e.target.value)}
+                  className="field mt-0 mb-2 text-xs"
+                />
+                <select
+                  aria-label="Hospital A source record"
+                  className="field mt-0"
+                  value={patientA}
+                  onChange={(e) => setPatientA(e.target.value)}
+                >
+                  {filteredA.map((s) => (
                     <option key={s.source_record_id} value={s.source_record_id}>
                       {s.source_patient_id} ({s.source_record_id.slice(0, 8)}…)
                     </option>
                   ))}
                 </select>
-              </label>
+              </>
             )}
-            <label className="mt-2 block text-xs text-mute">Patient A source-record UUID
-              <input required className="field mt-1 font-mono text-xs" autoComplete="off" value={patientA} onChange={(event) => setPatientA(event.target.value)} />
+            <label className="mt-2.5 block text-xs text-mute">
+              Patient A Source-Record UUID
+              <input
+                required
+                className="field font-mono text-xs"
+                autoComplete="off"
+                value={patientA}
+                onChange={(event) => setPatientA(event.target.value)}
+              />
             </label>
           </div>
-          <div>
+
+          <div className="rounded-xl border border-line bg-canvas/50 p-4">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-ink">
+                Hospital B Source
+              </span>
+              <Status tone="info">{filteredB.length} records</Status>
+            </div>
             {sourcesB.length > 0 && (
-              <label className="block text-sm text-mute">Hospital B source record
-                <select className="field mt-1" value={patientB} onChange={(e) => setPatientB(e.target.value)}>
-                  {sourcesB.map((s) => (
+              <>
+                <input
+                  type="search"
+                  aria-label="Filter Hospital B records"
+                  placeholder="Filter Hospital B by ID..."
+                  value={filterB}
+                  onChange={(e) => setFilterB(e.target.value)}
+                  className="field mt-0 mb-2 text-xs"
+                />
+                <select
+                  aria-label="Hospital B source record"
+                  className="field mt-0"
+                  value={patientB}
+                  onChange={(e) => setPatientB(e.target.value)}
+                >
+                  {filteredB.map((s) => (
                     <option key={s.source_record_id} value={s.source_record_id}>
                       {s.source_patient_id} ({s.source_record_id.slice(0, 8)}…)
                     </option>
                   ))}
                 </select>
-              </label>
+              </>
             )}
-            <label className="mt-2 block text-xs text-mute">Patient B source-record UUID
-              <input required className="field mt-1 font-mono text-xs" autoComplete="off" value={patientB} onChange={(event) => setPatientB(event.target.value)} />
+            <label className="mt-2.5 block text-xs text-mute">
+              Patient B Source-Record UUID
+              <input
+                required
+                className="field font-mono text-xs"
+                autoComplete="off"
+                value={patientB}
+                onChange={(event) => setPatientB(event.target.value)}
+              />
             </label>
           </div>
-          <p className="text-xs text-mute md:col-span-2">Running matching invokes the backend AI matching graph and persists the result in PostgreSQL.</p>
-          <div className="md:col-span-2"><button className="btn btn-primary" type="submit" disabled={busy}>{busy ? "Running AI matching…" : "Run matching"}</button></div>
-        </form>
-        {error && <p role="alert" className="mt-3 rounded bg-errbg p-3 text-sm text-err">{error}</p>}
-      </section>
-      {result && <section className="panel animate-fade-in mt-4 p-5" aria-live="polite">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">Backend matching result</h2>
-          <div className="flex items-center gap-2">
-            <Status tone={result.decision === "MATCH" ? "ok" : result.decision === "REVIEW" ? "warn" : "info"}>{result.decision}</Status>
-            {result.decision === "REVIEW" && <Link href="/review" className="btn btn-primary">Open Review Queue</Link>}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 md:col-span-2">
+            <p className="text-xs text-mute">
+              Running matching invokes the LangGraph AI matching workflow and persists the result in PostgreSQL.
+            </p>
+            <button className="btn btn-primary" type="submit" disabled={busy}>
+              {busy ? "Running AI matching…" : "Run Identity Matching"}
+            </button>
           </div>
-        </div>
-        <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
-          <div><dt className="text-mute">Match result ID</dt><dd className="break-all font-mono text-xs">{result.match_result_id}</dd></div>
-          <div><dt className="text-mute">Decision</dt><dd>{result.decision}</dd></div>
-          <div><dt className="text-mute">Confidence</dt><dd>{(result.confidence * 100).toFixed(1)}%</dd></div>
-          <div><dt className="text-mute">Source records</dt><dd className="break-all font-mono text-xs">{result.patient_a_id}<br />{result.patient_b_id}</dd></div>
-          <div><dt className="text-mute">Matched fields</dt><dd>{result.matched_fields.length ? result.matched_fields.join(", ") : "None returned"}</dd></div>
-          <div><dt className="text-mute">Conflicting fields</dt><dd>{result.conflicting_fields.length ? result.conflicting_fields.join(", ") : "None returned"}</dd></div>
-          <div className="sm:col-span-2"><dt className="text-mute">Reason / evidence</dt><dd className="whitespace-pre-wrap">{result.reason ? mask.revealed ? result.reason : "Hidden while patient privacy masking is active." : "No reason returned by the backend."}</dd></div>
-          {!!result.terminology_mappings.length && <div className="sm:col-span-2"><dt className="text-mute">Terminology mappings</dt><dd><pre className="mt-1 overflow-auto rounded bg-canvas p-3 text-xs">{JSON.stringify(result.terminology_mappings, null, 2)}</pre></dd></div>}
-        </dl>
-      </section>}
-    </>
+        </form>
+
+        {error && (
+          <p role="alert" className="mt-4 rounded-lg border border-err/30 bg-errbg p-3 text-sm text-err">
+            {error}
+          </p>
+        )}
+      </section>
+
+      {result && (
+        <section className="panel animate-fade-in p-6" aria-live="polite">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+            <div>
+              <h2 className="text-base font-semibold text-ink">LangGraph Matching Result</h2>
+              <p className="mt-0.5 font-mono text-xs text-mute">
+                Match ID: {result.match_result_id}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Status
+                tone={
+                  result.decision === "MATCH"
+                    ? "ok"
+                    : result.decision === "REVIEW"
+                      ? "warn"
+                      : "info"
+                }
+              >
+                {result.decision}
+              </Status>
+              {result.decision === "REVIEW" && (
+                <Link href="/review" className="btn btn-primary">
+                  Open Review Queue
+                </Link>
+              )}
+            </div>
+          </div>
+
+          {/* Decision Guidance Banner */}
+          <div className="mt-4 rounded-xl border border-line bg-canvas/60 p-4 text-xs text-ink">
+            {result.decision === "MATCH" && (
+              <span>
+                <strong>Strong Identity Evidence (MATCH):</strong> Matched fields and reasoning support linking these records. Patient records are not automatically merged without governance.
+              </span>
+            )}
+            {result.decision === "NO_MATCH" && (
+              <span>
+                <strong>Separate Identities (NO_MATCH):</strong> Evidence indicates distinct patients. Records remain separate.
+              </span>
+            )}
+            {result.decision === "REVIEW" && (
+              <span>
+                <strong>Human Review Required (REVIEW):</strong> Conflicting or insufficient evidence detected. Uncertain cases are never auto-resolved—send to the Human Review Queue.
+              </span>
+            )}
+          </div>
+
+          <div className="mt-5 grid gap-6 lg:grid-cols-12">
+            <div className="rounded-xl border border-line bg-canvas/40 p-4 lg:col-span-4">
+              <div className="text-xs font-medium text-mute">Backend Confidence Score</div>
+              <div className="mt-1 text-3xl font-bold text-ink">{confidencePct}%</div>
+              <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-line">
+                <div
+                  className={`h-full rounded-full ${
+                    result.decision === "MATCH"
+                      ? "bg-accent"
+                      : result.decision === "REVIEW"
+                        ? "bg-action"
+                        : "bg-err"
+                  }`}
+                  style={{ width: `${Math.max(0, Math.min(100, confidencePct))}%` }}
+                />
+              </div>
+              <div className="mt-3 space-y-1 font-mono text-[11px] text-mute">
+                <div className="truncate">A: {result.patient_a_id}</div>
+                <div className="truncate">B: {result.patient_b_id}</div>
+              </div>
+            </div>
+
+            <div className="space-y-4 lg:col-span-8">
+              <div>
+                <div className="mb-1.5 text-xs font-semibold text-ink">Matched Fields</div>
+                {result.matched_fields.length ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {result.matched_fields.map((f) => (
+                      <Status key={f} tone="ok">
+                        {f}
+                      </Status>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-mute">None returned</p>
+                )}
+              </div>
+
+              <div>
+                <div className="mb-1.5 text-xs font-semibold text-ink">Conflicting Fields</div>
+                {result.conflicting_fields.length ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {result.conflicting_fields.map((f) => (
+                      <Status key={f} tone="err">
+                        {f}
+                      </Status>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-mute">None returned</p>
+                )}
+              </div>
+
+              <div>
+                <div className="mb-1 text-xs font-semibold text-ink">LLM Reasoning &amp; Evidence</div>
+                <p className="rounded-xl border border-line bg-canvas/50 p-3 text-sm whitespace-pre-wrap text-ink">
+                  {result.reason
+                    ? mask.revealed
+                      ? result.reason
+                      : "Hidden while patient privacy masking is active."
+                    : "No reason returned by the backend."}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {!!result.terminology_mappings.length && (
+            <div className="mt-5">
+              <div className="mb-1.5 text-xs font-semibold text-ink">Terminology Mappings</div>
+              <pre className="overflow-auto rounded-xl border border-line bg-canvas p-3 text-xs">
+                {JSON.stringify(result.terminology_mappings, null, 2)}
+              </pre>
+            </div>
+          )}
+        </section>
+      )}
+    </div>
   );
 }
 

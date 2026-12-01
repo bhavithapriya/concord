@@ -1,0 +1,710 @@
+{
+  "total_pairs": 100,
+  "summary": {
+    "MATCH": 58,
+    "REVIEW": 30,
+    "NO_MATCH": 12
+  },
+  "pairs": [
+    {
+      "hospital_a_id": "HOSP-A-001",
+      "hospital_b_id": "HOSP-B-001",
+      "expected_decision": "MATCH",
+      "scenario": "exact_duplicate",
+      "reason": "Identical name, DOB, gender, phone, and address across hospitals."
+    },
+    {
+      "hospital_a_id": "HOSP-A-002",
+      "hospital_b_id": "HOSP-B-002",
+      "expected_decision": "MATCH",
+      "scenario": "exact_duplicate",
+      "reason": "Identical name, DOB, gender, phone, and address across hospitals."
+    },
+    {
+      "hospital_a_id": "HOSP-A-003",
+      "hospital_b_id": "HOSP-B-003",
+      "expected_decision": "MATCH",
+      "scenario": "exact_duplicate",
+      "reason": "Identical name, DOB, gender, phone, and address across hospitals."
+    },
+    {
+      "hospital_a_id": "HOSP-A-004",
+      "hospital_b_id": "HOSP-B-004",
+      "expected_decision": "MATCH",
+      "scenario": "exact_duplicate",
+      "reason": "Identical name, DOB, gender, phone, and address across hospitals."
+    },
+    {
+      "hospital_a_id": "HOSP-A-005",
+      "hospital_b_id": "HOSP-B-005",
+      "expected_decision": "MATCH",
+      "scenario": "exact_duplicate",
+      "reason": "Identical name, DOB, gender, phone, and address across hospitals."
+    },
+    {
+      "hospital_a_id": "HOSP-A-006",
+      "hospital_b_id": "HOSP-B-006",
+      "expected_decision": "MATCH",
+      "scenario": "exact_duplicate",
+      "reason": "Identical name, DOB, gender, phone, and address across hospitals."
+    },
+    {
+      "hospital_a_id": "HOSP-A-007",
+      "hospital_b_id": "HOSP-B-007",
+      "expected_decision": "MATCH",
+      "scenario": "exact_duplicate",
+      "reason": "Identical name, DOB, gender, phone, and address across hospitals."
+    },
+    {
+      "hospital_a_id": "HOSP-A-008",
+      "hospital_b_id": "HOSP-B-008",
+      "expected_decision": "MATCH",
+      "scenario": "exact_duplicate",
+      "reason": "Identical name, DOB, gender, phone, and address across hospitals."
+    },
+    {
+      "hospital_a_id": "HOSP-A-009",
+      "hospital_b_id": "HOSP-B-009",
+      "expected_decision": "MATCH",
+      "scenario": "exact_duplicate",
+      "reason": "Identical name, DOB, gender, phone, and address across hospitals."
+    },
+    {
+      "hospital_a_id": "HOSP-A-010",
+      "hospital_b_id": "HOSP-B-010",
+      "expected_decision": "MATCH",
+      "scenario": "exact_duplicate",
+      "reason": "Identical name, DOB, gender, phone, and address across hospitals."
+    },
+    {
+      "hospital_a_id": "HOSP-A-011",
+      "hospital_b_id": "HOSP-B-011",
+      "expected_decision": "MATCH",
+      "scenario": "exact_duplicate",
+      "reason": "Identical name, DOB, gender, phone, and address across hospitals."
+    },
+    {
+      "hospital_a_id": "HOSP-A-012",
+      "hospital_b_id": "HOSP-B-012",
+      "expected_decision": "MATCH",
+      "scenario": "exact_duplicate",
+      "reason": "Identical name, DOB, gender, phone, and address across hospitals."
+    },
+    {
+      "hospital_a_id": "HOSP-A-013",
+      "hospital_b_id": "HOSP-B-013",
+      "expected_decision": "MATCH",
+      "scenario": "exact_duplicate",
+      "reason": "Identical name, DOB, gender, phone, and address across hospitals."
+    },
+    {
+      "hospital_a_id": "HOSP-A-014",
+      "hospital_b_id": "HOSP-B-014",
+      "expected_decision": "MATCH",
+      "scenario": "exact_duplicate",
+      "reason": "Identical name, DOB, gender, phone, and address across hospitals."
+    },
+    {
+      "hospital_a_id": "HOSP-A-015",
+      "hospital_b_id": "HOSP-B-015",
+      "expected_decision": "MATCH",
+      "scenario": "exact_duplicate",
+      "reason": "Identical name, DOB, gender, phone, and address across hospitals."
+    },
+    {
+      "hospital_a_id": "HOSP-A-016",
+      "hospital_b_id": "HOSP-B-016",
+      "expected_decision": "MATCH",
+      "scenario": "exact_duplicate",
+      "reason": "Identical name, DOB, gender, phone, and address across hospitals."
+    },
+    {
+      "hospital_a_id": "HOSP-A-017",
+      "hospital_b_id": "HOSP-B-017",
+      "expected_decision": "MATCH",
+      "scenario": "exact_duplicate",
+      "reason": "Identical name, DOB, gender, phone, and address across hospitals."
+    },
+    {
+      "hospital_a_id": "HOSP-A-018",
+      "hospital_b_id": "HOSP-B-018",
+      "expected_decision": "MATCH",
+      "scenario": "exact_duplicate",
+      "reason": "Identical name, DOB, gender, phone, and address across hospitals."
+    },
+    {
+      "hospital_a_id": "HOSP-A-019",
+      "hospital_b_id": "HOSP-B-019",
+      "expected_decision": "MATCH",
+      "scenario": "exact_duplicate",
+      "reason": "Identical name, DOB, gender, phone, and address across hospitals."
+    },
+    {
+      "hospital_a_id": "HOSP-A-020",
+      "hospital_b_id": "HOSP-B-020",
+      "expected_decision": "MATCH",
+      "scenario": "exact_duplicate",
+      "reason": "Identical name, DOB, gender, phone, and address across hospitals."
+    },
+    {
+      "hospital_a_id": "HOSP-A-021",
+      "hospital_b_id": "HOSP-B-021",
+      "expected_decision": "MATCH",
+      "scenario": "name_spelling_variation",
+      "reason": "Minor first-name spelling variation with identical DOB, gender, and phone."
+    },
+    {
+      "hospital_a_id": "HOSP-A-022",
+      "hospital_b_id": "HOSP-B-022",
+      "expected_decision": "MATCH",
+      "scenario": "name_spelling_variation",
+      "reason": "Minor first-name spelling variation with identical DOB, gender, and phone."
+    },
+    {
+      "hospital_a_id": "HOSP-A-023",
+      "hospital_b_id": "HOSP-B-023",
+      "expected_decision": "MATCH",
+      "scenario": "name_spelling_variation",
+      "reason": "Minor first-name spelling variation with identical DOB, gender, and phone."
+    },
+    {
+      "hospital_a_id": "HOSP-A-024",
+      "hospital_b_id": "HOSP-B-024",
+      "expected_decision": "MATCH",
+      "scenario": "name_spelling_variation",
+      "reason": "Minor first-name spelling variation with identical DOB, gender, and phone."
+    },
+    {
+      "hospital_a_id": "HOSP-A-025",
+      "hospital_b_id": "HOSP-B-025",
+      "expected_decision": "MATCH",
+      "scenario": "name_spelling_variation",
+      "reason": "Minor first-name spelling variation with identical DOB, gender, and phone."
+    },
+    {
+      "hospital_a_id": "HOSP-A-026",
+      "hospital_b_id": "HOSP-B-026",
+      "expected_decision": "MATCH",
+      "scenario": "name_spelling_variation",
+      "reason": "Minor first-name spelling variation with identical DOB, gender, and phone."
+    },
+    {
+      "hospital_a_id": "HOSP-A-027",
+      "hospital_b_id": "HOSP-B-027",
+      "expected_decision": "MATCH",
+      "scenario": "name_spelling_variation",
+      "reason": "Minor first-name spelling variation with identical DOB, gender, and phone."
+    },
+    {
+      "hospital_a_id": "HOSP-A-028",
+      "hospital_b_id": "HOSP-B-028",
+      "expected_decision": "MATCH",
+      "scenario": "name_spelling_variation",
+      "reason": "Minor first-name spelling variation with identical DOB, gender, and phone."
+    },
+    {
+      "hospital_a_id": "HOSP-A-029",
+      "hospital_b_id": "HOSP-B-029",
+      "expected_decision": "MATCH",
+      "scenario": "name_spelling_variation",
+      "reason": "Minor first-name spelling variation with identical DOB, gender, and phone."
+    },
+    {
+      "hospital_a_id": "HOSP-A-030",
+      "hospital_b_id": "HOSP-B-030",
+      "expected_decision": "MATCH",
+      "scenario": "name_spelling_variation",
+      "reason": "Minor first-name spelling variation with identical DOB, gender, and phone."
+    },
+    {
+      "hospital_a_id": "HOSP-A-031",
+      "hospital_b_id": "HOSP-B-031",
+      "expected_decision": "MATCH",
+      "scenario": "name_spelling_variation",
+      "reason": "Minor first-name spelling variation with identical DOB, gender, and phone."
+    },
+    {
+      "hospital_a_id": "HOSP-A-032",
+      "hospital_b_id": "HOSP-B-032",
+      "expected_decision": "MATCH",
+      "scenario": "name_spelling_variation",
+      "reason": "Minor first-name spelling variation with identical DOB, gender, and phone."
+    },
+    {
+      "hospital_a_id": "HOSP-A-033",
+      "hospital_b_id": "HOSP-B-033",
+      "expected_decision": "MATCH",
+      "scenario": "name_order_difference",
+      "reason": "Last, First name order in Hospital B with identical DOB and phone."
+    },
+    {
+      "hospital_a_id": "HOSP-A-034",
+      "hospital_b_id": "HOSP-B-034",
+      "expected_decision": "MATCH",
+      "scenario": "name_order_difference",
+      "reason": "Last, First name order in Hospital B with identical DOB and phone."
+    },
+    {
+      "hospital_a_id": "HOSP-A-035",
+      "hospital_b_id": "HOSP-B-035",
+      "expected_decision": "MATCH",
+      "scenario": "name_order_difference",
+      "reason": "Last, First name order in Hospital B with identical DOB and phone."
+    },
+    {
+      "hospital_a_id": "HOSP-A-036",
+      "hospital_b_id": "HOSP-B-036",
+      "expected_decision": "MATCH",
+      "scenario": "name_order_difference",
+      "reason": "Last, First name order in Hospital B with identical DOB and phone."
+    },
+    {
+      "hospital_a_id": "HOSP-A-037",
+      "hospital_b_id": "HOSP-B-037",
+      "expected_decision": "MATCH",
+      "scenario": "name_order_difference",
+      "reason": "Last, First name order in Hospital B with identical DOB and phone."
+    },
+    {
+      "hospital_a_id": "HOSP-A-038",
+      "hospital_b_id": "HOSP-B-038",
+      "expected_decision": "MATCH",
+      "scenario": "name_order_difference",
+      "reason": "Last, First name order in Hospital B with identical DOB and phone."
+    },
+    {
+      "hospital_a_id": "HOSP-A-039",
+      "hospital_b_id": "HOSP-B-039",
+      "expected_decision": "MATCH",
+      "scenario": "name_order_difference",
+      "reason": "Last, First name order in Hospital B with identical DOB and phone."
+    },
+    {
+      "hospital_a_id": "HOSP-A-040",
+      "hospital_b_id": "HOSP-B-040",
+      "expected_decision": "MATCH",
+      "scenario": "name_order_difference",
+      "reason": "Last, First name order in Hospital B with identical DOB and phone."
+    },
+    {
+      "hospital_a_id": "HOSP-A-041",
+      "hospital_b_id": "HOSP-B-041",
+      "expected_decision": "MATCH",
+      "scenario": "name_order_difference",
+      "reason": "Last, First name order in Hospital B with identical DOB and phone."
+    },
+    {
+      "hospital_a_id": "HOSP-A-042",
+      "hospital_b_id": "HOSP-B-042",
+      "expected_decision": "MATCH",
+      "scenario": "name_order_difference",
+      "reason": "Last, First name order in Hospital B with identical DOB and phone."
+    },
+    {
+      "hospital_a_id": "HOSP-A-043",
+      "hospital_b_id": "HOSP-B-043",
+      "expected_decision": "MATCH",
+      "scenario": "missing_phone",
+      "reason": "Phone number missing in Hospital B; name, DOB, gender, and address match."
+    },
+    {
+      "hospital_a_id": "HOSP-A-044",
+      "hospital_b_id": "HOSP-B-044",
+      "expected_decision": "MATCH",
+      "scenario": "missing_phone",
+      "reason": "Phone number missing in Hospital B; name, DOB, gender, and address match."
+    },
+    {
+      "hospital_a_id": "HOSP-A-045",
+      "hospital_b_id": "HOSP-B-045",
+      "expected_decision": "MATCH",
+      "scenario": "missing_phone",
+      "reason": "Phone number missing in Hospital B; name, DOB, gender, and address match."
+    },
+    {
+      "hospital_a_id": "HOSP-A-046",
+      "hospital_b_id": "HOSP-B-046",
+      "expected_decision": "MATCH",
+      "scenario": "missing_phone",
+      "reason": "Phone number missing in Hospital B; name, DOB, gender, and address match."
+    },
+    {
+      "hospital_a_id": "HOSP-A-047",
+      "hospital_b_id": "HOSP-B-047",
+      "expected_decision": "MATCH",
+      "scenario": "missing_phone",
+      "reason": "Phone number missing in Hospital B; name, DOB, gender, and address match."
+    },
+    {
+      "hospital_a_id": "HOSP-A-048",
+      "hospital_b_id": "HOSP-B-048",
+      "expected_decision": "MATCH",
+      "scenario": "missing_phone",
+      "reason": "Phone number missing in Hospital B; name, DOB, gender, and address match."
+    },
+    {
+      "hospital_a_id": "HOSP-A-049",
+      "hospital_b_id": "HOSP-B-049",
+      "expected_decision": "MATCH",
+      "scenario": "missing_phone",
+      "reason": "Phone number missing in Hospital B; name, DOB, gender, and address match."
+    },
+    {
+      "hospital_a_id": "HOSP-A-050",
+      "hospital_b_id": "HOSP-B-050",
+      "expected_decision": "MATCH",
+      "scenario": "missing_phone",
+      "reason": "Phone number missing in Hospital B; name, DOB, gender, and address match."
+    },
+    {
+      "hospital_a_id": "HOSP-A-051",
+      "hospital_b_id": "HOSP-B-051",
+      "expected_decision": "MATCH",
+      "scenario": "address_variation",
+      "reason": "Abbreviated street/city format in Hospital B; name, DOB, and phone match."
+    },
+    {
+      "hospital_a_id": "HOSP-A-052",
+      "hospital_b_id": "HOSP-B-052",
+      "expected_decision": "MATCH",
+      "scenario": "address_variation",
+      "reason": "Abbreviated street/city format in Hospital B; name, DOB, and phone match."
+    },
+    {
+      "hospital_a_id": "HOSP-A-053",
+      "hospital_b_id": "HOSP-B-053",
+      "expected_decision": "MATCH",
+      "scenario": "address_variation",
+      "reason": "Abbreviated street/city format in Hospital B; name, DOB, and phone match."
+    },
+    {
+      "hospital_a_id": "HOSP-A-054",
+      "hospital_b_id": "HOSP-B-054",
+      "expected_decision": "MATCH",
+      "scenario": "address_variation",
+      "reason": "Abbreviated street/city format in Hospital B; name, DOB, and phone match."
+    },
+    {
+      "hospital_a_id": "HOSP-A-055",
+      "hospital_b_id": "HOSP-B-055",
+      "expected_decision": "MATCH",
+      "scenario": "address_variation",
+      "reason": "Abbreviated street/city format in Hospital B; name, DOB, and phone match."
+    },
+    {
+      "hospital_a_id": "HOSP-A-056",
+      "hospital_b_id": "HOSP-B-056",
+      "expected_decision": "MATCH",
+      "scenario": "address_variation",
+      "reason": "Abbreviated street/city format in Hospital B; name, DOB, and phone match."
+    },
+    {
+      "hospital_a_id": "HOSP-A-057",
+      "hospital_b_id": "HOSP-B-057",
+      "expected_decision": "MATCH",
+      "scenario": "address_variation",
+      "reason": "Abbreviated street/city format in Hospital B; name, DOB, and phone match."
+    },
+    {
+      "hospital_a_id": "HOSP-A-058",
+      "hospital_b_id": "HOSP-B-058",
+      "expected_decision": "MATCH",
+      "scenario": "address_variation",
+      "reason": "Abbreviated street/city format in Hospital B; name, DOB, and phone match."
+    },
+    {
+      "hospital_a_id": "HOSP-A-059",
+      "hospital_b_id": "HOSP-B-059",
+      "expected_decision": "REVIEW",
+      "scenario": "different_phone",
+      "reason": "Same name and DOB, but different phone numbers requiring human verification."
+    },
+    {
+      "hospital_a_id": "HOSP-A-060",
+      "hospital_b_id": "HOSP-B-060",
+      "expected_decision": "REVIEW",
+      "scenario": "different_phone",
+      "reason": "Same name and DOB, but different phone numbers requiring human verification."
+    },
+    {
+      "hospital_a_id": "HOSP-A-061",
+      "hospital_b_id": "HOSP-B-061",
+      "expected_decision": "REVIEW",
+      "scenario": "different_phone",
+      "reason": "Same name and DOB, but different phone numbers requiring human verification."
+    },
+    {
+      "hospital_a_id": "HOSP-A-062",
+      "hospital_b_id": "HOSP-B-062",
+      "expected_decision": "REVIEW",
+      "scenario": "different_phone",
+      "reason": "Same name and DOB, but different phone numbers requiring human verification."
+    },
+    {
+      "hospital_a_id": "HOSP-A-063",
+      "hospital_b_id": "HOSP-B-063",
+      "expected_decision": "REVIEW",
+      "scenario": "different_phone",
+      "reason": "Same name and DOB, but different phone numbers requiring human verification."
+    },
+    {
+      "hospital_a_id": "HOSP-A-064",
+      "hospital_b_id": "HOSP-B-064",
+      "expected_decision": "REVIEW",
+      "scenario": "different_phone",
+      "reason": "Same name and DOB, but different phone numbers requiring human verification."
+    },
+    {
+      "hospital_a_id": "HOSP-A-065",
+      "hospital_b_id": "HOSP-B-065",
+      "expected_decision": "REVIEW",
+      "scenario": "different_phone",
+      "reason": "Same name and DOB, but different phone numbers requiring human verification."
+    },
+    {
+      "hospital_a_id": "HOSP-A-066",
+      "hospital_b_id": "HOSP-B-066",
+      "expected_decision": "REVIEW",
+      "scenario": "different_phone",
+      "reason": "Same name and DOB, but different phone numbers requiring human verification."
+    },
+    {
+      "hospital_a_id": "HOSP-A-067",
+      "hospital_b_id": "HOSP-B-067",
+      "expected_decision": "REVIEW",
+      "scenario": "different_phone",
+      "reason": "Same name and DOB, but different phone numbers requiring human verification."
+    },
+    {
+      "hospital_a_id": "HOSP-A-068",
+      "hospital_b_id": "HOSP-B-068",
+      "expected_decision": "REVIEW",
+      "scenario": "different_phone",
+      "reason": "Same name and DOB, but different phone numbers requiring human verification."
+    },
+    {
+      "hospital_a_id": "HOSP-A-069",
+      "hospital_b_id": "HOSP-B-069",
+      "expected_decision": "REVIEW",
+      "scenario": "dob_discrepancy",
+      "reason": "Same name and phone, but DOB differs by 1 day (possible data entry typo)."
+    },
+    {
+      "hospital_a_id": "HOSP-A-070",
+      "hospital_b_id": "HOSP-B-070",
+      "expected_decision": "REVIEW",
+      "scenario": "dob_discrepancy",
+      "reason": "Same name and phone, but DOB differs by 1 day (possible data entry typo)."
+    },
+    {
+      "hospital_a_id": "HOSP-A-071",
+      "hospital_b_id": "HOSP-B-071",
+      "expected_decision": "REVIEW",
+      "scenario": "dob_discrepancy",
+      "reason": "Same name and phone, but DOB differs by 1 day (possible data entry typo)."
+    },
+    {
+      "hospital_a_id": "HOSP-A-072",
+      "hospital_b_id": "HOSP-B-072",
+      "expected_decision": "REVIEW",
+      "scenario": "dob_discrepancy",
+      "reason": "Same name and phone, but DOB differs by 1 day (possible data entry typo)."
+    },
+    {
+      "hospital_a_id": "HOSP-A-073",
+      "hospital_b_id": "HOSP-B-073",
+      "expected_decision": "REVIEW",
+      "scenario": "dob_discrepancy",
+      "reason": "Same name and phone, but DOB differs by 1 day (possible data entry typo)."
+    },
+    {
+      "hospital_a_id": "HOSP-A-074",
+      "hospital_b_id": "HOSP-B-074",
+      "expected_decision": "REVIEW",
+      "scenario": "dob_discrepancy",
+      "reason": "Same name and phone, but DOB differs by 1 day (possible data entry typo)."
+    },
+    {
+      "hospital_a_id": "HOSP-A-075",
+      "hospital_b_id": "HOSP-B-075",
+      "expected_decision": "REVIEW",
+      "scenario": "dob_discrepancy",
+      "reason": "Same name and phone, but DOB differs by 1 day (possible data entry typo)."
+    },
+    {
+      "hospital_a_id": "HOSP-A-076",
+      "hospital_b_id": "HOSP-B-076",
+      "expected_decision": "REVIEW",
+      "scenario": "dob_discrepancy",
+      "reason": "Same name and phone, but DOB differs by 1 day (possible data entry typo)."
+    },
+    {
+      "hospital_a_id": "HOSP-A-077",
+      "hospital_b_id": "HOSP-B-077",
+      "expected_decision": "REVIEW",
+      "scenario": "dob_discrepancy",
+      "reason": "Same name and phone, but DOB differs by 1 day (possible data entry typo)."
+    },
+    {
+      "hospital_a_id": "HOSP-A-078",
+      "hospital_b_id": "HOSP-B-078",
+      "expected_decision": "REVIEW",
+      "scenario": "dob_discrepancy",
+      "reason": "Same name and phone, but DOB differs by 1 day (possible data entry typo)."
+    },
+    {
+      "hospital_a_id": "HOSP-A-079",
+      "hospital_b_id": "HOSP-B-079",
+      "expected_decision": "REVIEW",
+      "scenario": "incomplete_demographics",
+      "reason": "Same name and DOB, but phone and address are missing in Hospital B."
+    },
+    {
+      "hospital_a_id": "HOSP-A-080",
+      "hospital_b_id": "HOSP-B-080",
+      "expected_decision": "REVIEW",
+      "scenario": "incomplete_demographics",
+      "reason": "Same name and DOB, but phone and address are missing in Hospital B."
+    },
+    {
+      "hospital_a_id": "HOSP-A-081",
+      "hospital_b_id": "HOSP-B-081",
+      "expected_decision": "REVIEW",
+      "scenario": "incomplete_demographics",
+      "reason": "Same name and DOB, but phone and address are missing in Hospital B."
+    },
+    {
+      "hospital_a_id": "HOSP-A-082",
+      "hospital_b_id": "HOSP-B-082",
+      "expected_decision": "REVIEW",
+      "scenario": "incomplete_demographics",
+      "reason": "Same name and DOB, but phone and address are missing in Hospital B."
+    },
+    {
+      "hospital_a_id": "HOSP-A-083",
+      "hospital_b_id": "HOSP-B-083",
+      "expected_decision": "REVIEW",
+      "scenario": "incomplete_demographics",
+      "reason": "Same name and DOB, but phone and address are missing in Hospital B."
+    },
+    {
+      "hospital_a_id": "HOSP-A-084",
+      "hospital_b_id": "HOSP-B-084",
+      "expected_decision": "REVIEW",
+      "scenario": "incomplete_demographics",
+      "reason": "Same name and DOB, but phone and address are missing in Hospital B."
+    },
+    {
+      "hospital_a_id": "HOSP-A-085",
+      "hospital_b_id": "HOSP-B-085",
+      "expected_decision": "REVIEW",
+      "scenario": "conflicting_identifiers",
+      "reason": "Same name and DOB, but conflicting gender and phone number."
+    },
+    {
+      "hospital_a_id": "HOSP-A-086",
+      "hospital_b_id": "HOSP-B-086",
+      "expected_decision": "REVIEW",
+      "scenario": "conflicting_identifiers",
+      "reason": "Same name and DOB, but conflicting gender and phone number."
+    },
+    {
+      "hospital_a_id": "HOSP-A-087",
+      "hospital_b_id": "HOSP-B-087",
+      "expected_decision": "REVIEW",
+      "scenario": "conflicting_identifiers",
+      "reason": "Same name and DOB, but conflicting gender and phone number."
+    },
+    {
+      "hospital_a_id": "HOSP-A-088",
+      "hospital_b_id": "HOSP-B-088",
+      "expected_decision": "REVIEW",
+      "scenario": "conflicting_identifiers",
+      "reason": "Same name and DOB, but conflicting gender and phone number."
+    },
+    {
+      "hospital_a_id": "HOSP-A-089",
+      "hospital_b_id": "HOSP-B-089",
+      "expected_decision": "NO_MATCH",
+      "scenario": "similar_name_different_patient",
+      "reason": "Shared surname but different first name, DOB, phone, and address."
+    },
+    {
+      "hospital_a_id": "HOSP-A-090",
+      "hospital_b_id": "HOSP-B-090",
+      "expected_decision": "NO_MATCH",
+      "scenario": "similar_name_different_patient",
+      "reason": "Shared surname but different first name, DOB, phone, and address."
+    },
+    {
+      "hospital_a_id": "HOSP-A-091",
+      "hospital_b_id": "HOSP-B-091",
+      "expected_decision": "NO_MATCH",
+      "scenario": "similar_name_different_patient",
+      "reason": "Shared surname but different first name, DOB, phone, and address."
+    },
+    {
+      "hospital_a_id": "HOSP-A-092",
+      "hospital_b_id": "HOSP-B-092",
+      "expected_decision": "NO_MATCH",
+      "scenario": "similar_name_different_patient",
+      "reason": "Shared surname but different first name, DOB, phone, and address."
+    },
+    {
+      "hospital_a_id": "HOSP-A-093",
+      "hospital_b_id": "HOSP-B-093",
+      "expected_decision": "NO_MATCH",
+      "scenario": "similar_name_different_patient",
+      "reason": "Shared surname but different first name, DOB, phone, and address."
+    },
+    {
+      "hospital_a_id": "HOSP-A-094",
+      "hospital_b_id": "HOSP-B-094",
+      "expected_decision": "NO_MATCH",
+      "scenario": "similar_name_different_patient",
+      "reason": "Shared surname but different first name, DOB, phone, and address."
+    },
+    {
+      "hospital_a_id": "HOSP-A-095",
+      "hospital_b_id": "HOSP-B-095",
+      "expected_decision": "NO_MATCH",
+      "scenario": "similar_name_different_patient",
+      "reason": "Shared surname but different first name, DOB, phone, and address."
+    },
+    {
+      "hospital_a_id": "HOSP-A-096",
+      "hospital_b_id": "HOSP-B-096",
+      "expected_decision": "NO_MATCH",
+      "scenario": "similar_name_different_patient",
+      "reason": "Shared surname but different first name, DOB, phone, and address."
+    },
+    {
+      "hospital_a_id": "HOSP-A-097",
+      "hospital_b_id": "HOSP-B-097",
+      "expected_decision": "NO_MATCH",
+      "scenario": "similar_name_different_patient",
+      "reason": "Shared surname but different first name, DOB, phone, and address."
+    },
+    {
+      "hospital_a_id": "HOSP-A-098",
+      "hospital_b_id": "HOSP-B-098",
+      "expected_decision": "NO_MATCH",
+      "scenario": "similar_name_different_patient",
+      "reason": "Shared surname but different first name, DOB, phone, and address."
+    },
+    {
+      "hospital_a_id": "HOSP-A-099",
+      "hospital_b_id": "HOSP-B-099",
+      "expected_decision": "NO_MATCH",
+      "scenario": "similar_name_different_patient",
+      "reason": "Shared surname but different first name, DOB, phone, and address."
+    },
+    {
+      "hospital_a_id": "HOSP-A-100",
+      "hospital_b_id": "HOSP-B-100",
+      "expected_decision": "NO_MATCH",
+      "scenario": "similar_name_different_patient",
+      "reason": "Shared surname but different first name, DOB, phone, and address."
+    }
+  ]
+}

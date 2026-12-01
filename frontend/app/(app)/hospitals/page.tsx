@@ -1,51 +1,54 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
-import clsx from "clsx";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Building2, CheckCircle2, Plus, RefreshCw, Search, ShieldAlert } from "lucide-react";
+
 import { PageHeader } from "@/components/layout/PageHeader";
-import { ErrorState } from "@/components/ui/EmptyState";
-import { Skeleton } from "@/components/ui/Skeleton";
-import { Status } from "@/components/ui/Status";
-import { api, ApiError, isMock, type DashboardSummary, type SystemHealth } from "@/lib/api";
-import { HOSPITALS } from "@/lib/mock2";
+import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
+import { HospitalCard } from "@/components/ui/HospitalCard";
+import { LoadingSkeleton } from "@/components/ui/LoadingSkeleton";
+import { Modal } from "@/components/ui/Modal";
+import { StatCard } from "@/components/ui/StatCard";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 
-const plain = ["Connected", "Healthy", "Valid"];
-const cell = (s: string) => (plain.includes(s) ? s : <Status tone={s === "Invalid" ? "err" : "warn"}>{s}</Status>);
+import {
+  listHospitals,
+  registerHospital,
+  updateHospital,
+  type HospitalRecord,
+} from "@/lib/api";
+import { useStore } from "@/lib/store";
 
-function DemoHospitalsPage() {
-  return (
-    <>
-      <PageHeader title="Hospitals" description="Connected hospitals and exchange health." />
-      <section role="alert" className="panel mb-4 border-l-[3px] border-l-warn"><div className="flex items-center justify-between p-3.5"><h2 className="font-semibold">Hospital C connection degraded</h2><Status tone="warn">Degraded</Status></div><p className="px-3.5 pb-3.5 text-mute">Last successful exchange was 2 h 15 min ago. 312 records are waiting to be sent. Contact the hospital&apos;s integration team to check the connection.</p></section>
-      <section className="panel mb-4"><div className="flex justify-between border-b border-line p-3.5"><h2 className="font-semibold">Interoperability network</h2><span className="text-xs text-mute">Hospital C connection degraded</span></div>
-        <svg viewBox="0 0 520 200" width="100%" role="img" aria-label="Hospital A and Hospital B connected to CONCORD. Hospital C connection degraded." className="p-3 text-ink">
-          <g className="fill-surf stroke-line"><rect x="15" y="65" width="130" height="50" rx="8" /><rect x="375" y="65" width="130" height="50" rx="8" /></g><rect x="195" y="148" width="130" height="46" rx="8" fill="var(--surf)" stroke="var(--warn)" strokeWidth="2" /><rect x="195" y="55" width="130" height="62" rx="10" fill="var(--hub)" />
-          <path d="M145 90H195M325 90H375" stroke="var(--accent)" strokeWidth="2" strokeDasharray="6 8" fill="none" className="motion-safe:animate-[dash_1.2s_linear_infinite]" /><path d="M260 117V148" stroke="var(--warn)" strokeWidth="2" strokeDasharray="2 5" fill="none" />
-          <g fill="currentColor" fontSize="13" fontWeight="600"><text x="30" y="88">Hospital A</text><text x="390" y="88">Hospital B</text><text x="210" y="168">Hospital C</text></g>
-          <g fill="var(--tx2)" fontSize="11"><text x="30" y="104">Connected</text><text x="390" y="104">Connected</text><text x="268" y="137" fill="var(--warn)">No transfer</text></g><text x="210" y="184" fontSize="11" fontWeight="600" fill="var(--warn)">Degraded</text>
-          <text x="260" y="92" textAnchor="middle" fontSize="13" fontWeight="600" fill="var(--hubtx)" letterSpacing="1">CONCORD</text>
-        </svg></section>
-      <section className="panel"><div className="overflow-x-auto"><table className="w-full text-[13px]"><thead><tr>{["Hospital", "Connection", "FHIR status", "Last exchange", "Records processed", "Validation", "API health"].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr></thead>
-        <tbody>{HOSPITALS.map((h) => <tr key={h.name} className={clsx(h.connection === "Degraded" && "bg-warnbg")}><td className="td">{h.name}</td><td className="td">{cell(h.connection)}</td><td className="td">{cell(h.fhir)}</td><td className="td">{h.last}</td><td className="td">{h.records.toLocaleString()}</td><td className="td">{cell(h.validation)}</td><td className="td">{cell(h.api)}</td></tr>)}</tbody></table></div></section>
-      <p className="mt-4 text-xs text-mute">Synthetic data only.</p>
-    </>
-  );
-}
+const STATUS_FILTERS = ["All", "Registered", "Connected", "Disconnected", "Error"] as const;
 
-function LiveHospitalsPage() {
-  const [summary, setSummary] = useState<DashboardSummary | null>(null);
-  const [health, setHealth] = useState<SystemHealth | null>(null);
+export default function HospitalsPage() {
+  const { notify, user } = useStore();
+  const canManage =
+    user?.role === "Administrator" || user?.role === "Interoperability Operator";
+
+  const [hospitals, setHospitals] = useState<HospitalRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string>("All");
+
+  const [openAdd, setOpenAdd] = useState(false);
+  const [name, setName] = useState("");
+  const [sourceSystem, setSourceSystem] = useState("");
+  const [endpointUrl, setEndpointUrl] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const [selected, setSelected] = useState<HospitalRecord | null>(null);
+  const [editEndpoint, setEditEndpoint] = useState("");
+  const [editStatus, setEditStatus] = useState<HospitalRecord["status"]>("Registered");
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [s, h] = await Promise.all([api.getDashboardSummary(), api.getSystemHealth()]);
-      setSummary(s);
-      setHealth(h);
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Unable to load hospital network status.");
+      setHospitals(await listHospitals());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load hospitals");
     } finally {
       setLoading(false);
     }
@@ -55,51 +58,374 @@ function LiveHospitalsPage() {
     void load();
   }, [load]);
 
-  const hospitals = Object.entries(summary?.sources.by_hospital ?? {});
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (saving || !name.trim() || !sourceSystem.trim()) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await registerHospital({
+        name: name.trim(),
+        source_system: sourceSystem.trim(),
+        endpoint_url: endpointUrl.trim() || null,
+        status: "Registered",
+      });
+      setOpenAdd(false);
+      setName("");
+      setSourceSystem("");
+      setEndpointUrl("");
+      notify("Hospital registered.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to register hospital");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleStatusChange = async (h: HospitalRecord, status: HospitalRecord["status"]) => {
+    if (saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await updateHospital(h.id, { status });
+      notify(`Updated ${h.name} status to ${status}.`);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update hospital");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected || saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await updateHospital(selected.id, {
+        endpoint_url: editEndpoint.trim() || null,
+        status: editStatus,
+      });
+      notify(`Updated ${selected.name}.`);
+      setSelected(null);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update hospital");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return hospitals.filter((h) => {
+      const matchesStatus = statusFilter === "All" || h.status === statusFilter;
+      const matchesSearch =
+        !q ||
+        h.name.toLowerCase().includes(q) ||
+        h.source_system.toLowerCase().includes(q) ||
+        (h.endpoint_url ?? "").toLowerCase().includes(q);
+      return matchesStatus && matchesSearch;
+    });
+  }, [hospitals, search, statusFilter]);
+
+  const tone = (s: HospitalRecord["status"]) =>
+    s === "Connected" ? "ok" : s === "Error" ? "err" : s === "Disconnected" ? "warn" : "info";
+
+  const connectedCount = hospitals.filter((h) => h.status === "Connected").length;
+  const attentionCount = hospitals.filter((h) => h.status !== "Connected").length;
 
   return (
-    <>
-      <PageHeader title="Hospitals" description="Live hospital source record counts and HAPI FHIR connectivity." />
-      {error ? <ErrorState message={error} onRetry={() => void load()} /> : loading ? <Skeleton rows={5} /> : summary && (
-        <section className="panel animate-fade-in">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-3.5">
-            <h2 className="font-semibold">Connected hospital sources</h2>
-            <Status tone={health?.services.hapi_fhir === "connected" ? "ok" : "warn"}>
-              HAPI FHIR: {health?.services.hapi_fhir ?? "unknown"}
-            </Status>
-          </div>
-          {hospitals.length === 0 ? (
-            <p className="p-4 text-sm text-mute">No hospital source records have been ingested into PostgreSQL yet.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-[13px]">
-                <thead>
-                  <tr>
-                    {["Source System", "Ingested Source Records", "Share of Total", "Database", "HAPI FHIR"].map((h) => (
-                      <th key={h} scope="col" className="th">{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {hospitals.map(([name, count]) => (
-                    <tr key={name} className="hover:bg-canvas">
-                      <td className="td font-medium">{name}</td>
-                      <td className="td">{count.toLocaleString("en-IN")}</td>
-                      <td className="td">{summary.sources.total ? `${((count / summary.sources.total) * 100).toFixed(1)}%` : "0.0%"}</td>
-                      <td className="td"><Status tone={health?.services.database === "connected" ? "ok" : "err"}>{health?.services.database ?? "unknown"}</Status></td>
-                      <td className="td"><Status tone={health?.services.hapi_fhir === "connected" ? "ok" : "warn"}>{health?.services.hapi_fhir ?? "unknown"}</Status></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+    <div className="space-y-6">
+      <PageHeader
+        title="Connected Hospitals"
+        description="Manage partner healthcare systems, FHIR endpoints, and ingestion connectivity."
+      >
+        <button type="button" className="btn" disabled={loading} onClick={() => void load()}>
+          <RefreshCw aria-hidden className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+          <span>{loading ? "Refreshing…" : "Refresh"}</span>
+        </button>
+        {canManage && (
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={() => setOpenAdd(true)}
+          >
+            <Plus aria-hidden className="h-4 w-4" />
+            <span>Register Hospital</span>
+          </button>
+        )}
+      </PageHeader>
+
+      {/* Hospital Overview */}
+      <section aria-label="Hospital overview" className="grid gap-4 sm:grid-cols-3">
+        <StatCard
+          label="Registered Hospitals"
+          value={hospitals.length}
+          description="Total partner systems in registry"
+          icon={Building2}
+        />
+        <StatCard
+          label="Connected"
+          value={connectedCount}
+          description="Active FHIR / ingestion nodes"
+          trend={connectedCount > 0 ? "Online" : "None"}
+          trendTone={connectedCount > 0 ? "ok" : "warn"}
+          icon={CheckCircle2}
+        />
+        <StatCard
+          label="Registered / Inactive"
+          value={attentionCount}
+          description="Disconnected, registered, or error state"
+          icon={ShieldAlert}
+        />
+      </section>
+
+      {error && (
+        <section className="panel">
+          <ErrorState message={error} onRetry={() => void load()} />
         </section>
       )}
-    </>
-  );
-}
 
-export default function HospitalsPage() {
-  return isMock ? <DemoHospitalsPage /> : <LiveHospitalsPage />;
+      {/* Search & Filter */}
+      <section className="panel p-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex min-w-[240px] flex-1 items-center gap-2 rounded-lg border border-line bg-canvas px-3 py-1.5 focus-within:border-action">
+            <Search aria-hidden className="h-4 w-4 shrink-0 text-mute" />
+            <input
+              type="search"
+              aria-label="Search hospitals"
+              placeholder="Search by hospital name, source system, or endpoint..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-mute outline-none"
+            />
+          </div>
+
+          <label className="flex items-center gap-1.5 text-xs font-medium text-mute">
+            <span>Status</span>
+            <select
+              aria-label="Filter by hospital status"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="rounded-lg border border-line bg-surf px-2.5 py-1.5 text-xs font-medium text-ink"
+            >
+              {STATUS_FILTERS.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <div className="mt-5">
+          {loading ? (
+            <LoadingSkeleton rows={4} />
+          ) : filtered.length === 0 ? (
+            <EmptyState
+              title="No hospitals found"
+              hint={
+                hospitals.length
+                  ? "Adjust your search or status filter."
+                  : "Register a partner hospital to begin interoperability."
+              }
+              action={
+                hospitals.length ? (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => {
+                      setSearch("");
+                      setStatusFilter("All");
+                    }}
+                  >
+                    Clear filters
+                  </button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {filtered.map((h) => (
+                <HospitalCard
+                  key={h.id}
+                  name={h.name}
+                  code={h.source_system}
+                  status={h.status}
+                  statusTone={tone(h.status)}
+                  patientCount={h.ingested_records_count}
+                  lastSync={
+                    h.last_successful_exchange
+                      ? new Date(h.last_successful_exchange).toLocaleString()
+                      : "Not synced"
+                  }
+                  action={
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        className="btn px-2.5 py-1 text-xs"
+                        onClick={() => {
+                          setSelected(h);
+                          setEditEndpoint(h.endpoint_url ?? "");
+                          setEditStatus(h.status);
+                        }}
+                      >
+                        Details
+                      </button>
+                      {canManage && h.status !== "Connected" && (
+                        <button
+                          type="button"
+                          className="btn btn-primary px-2.5 py-1 text-xs"
+                          disabled={saving}
+                          onClick={() => void handleStatusChange(h, "Connected")}
+                        >
+                          Connect
+                        </button>
+                      )}
+                      {canManage && h.status === "Connected" && (
+                        <button
+                          type="button"
+                          className="btn px-2.5 py-1 text-xs"
+                          disabled={saving}
+                          onClick={() => void handleStatusChange(h, "Disconnected")}
+                        >
+                          Disconnect
+                        </button>
+                      )}
+                    </div>
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Register Hospital Modal */}
+      <Modal
+        open={openAdd}
+        title="Register Partner Hospital"
+        onClose={() => setOpenAdd(false)}
+      >
+        <form className="space-y-3" onSubmit={(e) => void handleRegister(e)}>
+          <label className="block text-xs font-semibold text-ink">
+            Hospital Name
+            <input
+              required
+              className="field"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. City Care Hospital"
+            />
+          </label>
+          <label className="block text-xs font-semibold text-ink">
+            Source System Identifier
+            <input
+              required
+              className="field"
+              value={sourceSystem}
+              onChange={(e) => setSourceSystem(e.target.value)}
+              placeholder="e.g. Hospital C"
+            />
+          </label>
+          <label className="block text-xs font-semibold text-ink">
+            FHIR Endpoint URL (optional)
+            <input
+              type="url"
+              className="field"
+              value={endpointUrl}
+              onChange={(e) => setEndpointUrl(e.target.value)}
+              placeholder="https://fhir.hospital.org/r4"
+            />
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" className="btn" onClick={() => setOpenAdd(false)}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={saving || !name.trim() || !sourceSystem.trim()}
+            >
+              {saving ? "Registering…" : "Register"}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Hospital Details & Edit Modal */}
+      <Modal
+        open={selected !== null}
+        title={selected ? selected.name : "Hospital Details"}
+        onClose={() => setSelected(null)}
+      >
+        {selected && (
+          <form className="space-y-4" onSubmit={(e) => void handleSaveEdit(e)}>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 rounded-xl border border-line bg-canvas/50 p-3 text-xs">
+              <dt className="text-mute">Hospital ID</dt>
+              <dd className="break-all font-mono text-ink">{selected.id}</dd>
+              <dt className="text-mute">Source System</dt>
+              <dd className="font-semibold text-ink">{selected.source_system}</dd>
+              <dt className="text-mute">Ingested Records</dt>
+              <dd className="text-ink">{selected.ingested_records_count.toLocaleString()}</dd>
+              <dt className="text-mute">Status</dt>
+              <dd>
+                <StatusBadge tone={tone(selected.status)}>{selected.status}</StatusBadge>
+              </dd>
+              <dt className="text-mute">Created</dt>
+              <dd className="text-ink">{new Date(selected.created_at).toLocaleString()}</dd>
+              <dt className="text-mute">Updated</dt>
+              <dd className="text-ink">{new Date(selected.updated_at).toLocaleString()}</dd>
+              {selected.last_error && (
+                <>
+                  <dt className="text-err">Last Error</dt>
+                  <dd className="text-err">{selected.last_error}</dd>
+                </>
+              )}
+            </dl>
+
+            {canManage && (
+              <>
+                <label className="block text-xs font-semibold text-ink">
+                  FHIR Endpoint URL
+                  <input
+                    type="url"
+                    className="field"
+                    value={editEndpoint}
+                    onChange={(e) => setEditEndpoint(e.target.value)}
+                    placeholder="https://fhir.hospital.org/r4"
+                  />
+                </label>
+                <label className="block text-xs font-semibold text-ink">
+                  Connection Status
+                  <select
+                    className="field"
+                    value={editStatus}
+                    onChange={(e) => setEditStatus(e.target.value as HospitalRecord["status"])}
+                  >
+                    {(["Registered", "Connected", "Disconnected", "Error"] as const).map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button type="button" className="btn" onClick={() => setSelected(null)}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="btn btn-primary" disabled={saving}>
+                    {saving ? "Saving…" : "Save Changes"}
+                  </button>
+                </div>
+              </>
+            )}
+          </form>
+        )}
+      </Modal>
+    </div>
+  );
 }

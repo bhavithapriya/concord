@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
+from app.core.audit import record_audit_event
 from app.core.database import get_db
 from app.core.security import (
     create_access_token,
@@ -26,15 +27,34 @@ def login(
     db: Session = Depends(get_db),
 ):
     """Authenticate with email + password, return a JWT access token."""
+    actor = (form_data.username or "").strip().lower() or "unknown"
     user = db.query(User).filter(User.email == form_data.username).first()
     # Use the same error for unknown user and wrong password to avoid enumeration.
     if not user or not verify_password(form_data.password, user.hashed_password):
+        record_audit_event(
+            user=actor,
+            action="LOGIN_FAILED",
+            resource="auth/login",
+            category="Access",
+            result="Failed",
+            details={"reason": "invalid_credentials"},
+            db=db,
+        )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
     if not user.is_active:
+        record_audit_event(
+            user=user.email,
+            action="LOGIN_FAILED",
+            resource="auth/login",
+            category="Access",
+            result="Denied",
+            details={"reason": "inactive_account"},
+            db=db,
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Inactive user account",
@@ -45,7 +65,16 @@ def login(
             detail="User role is not recognized",
         )
     # sub is the user UUID string — never the email or the password hash.
-    access_token = create_access_token(data={"sub": user.id})
+    access_token = create_access_token(data={"sub": user.id, "tv": user.token_version})
+    record_audit_event(
+        user=user.email,
+        action="LOGIN_SUCCESS",
+        resource="auth/login",
+        category="Access",
+        result="Success",
+        details={"role": user.effective_role},
+        db=db,
+    )
     return {"access_token": access_token, "token_type": "bearer"}
 
 

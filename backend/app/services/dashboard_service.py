@@ -21,7 +21,13 @@ from app.models.clinical import (
 from fhir.hapi_client import get_resource_count
 
 
-def get_dashboard_summary(db: Session) -> dict:
+from datetime import date, datetime, time, timezone
+
+def get_dashboard_summary(
+    db: Session,
+    start_date: date | None = None,
+    end_date: date | None = None,
+) -> dict:
 
     # =====================================================
     # 1. PATIENT STATISTICS

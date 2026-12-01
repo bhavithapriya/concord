@@ -1,61 +1,320 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import clsx from "clsx";
+import { BookOpen, ExternalLink, Search, ShieldAlert } from "lucide-react";
+
 import { PageHeader } from "@/components/layout/PageHeader";
-const TOC = [["workflow", "How CONCORD works"], ["roles", "Roles"], ["screens", "Screens"], ["security", "Security model"], ["api", "API contract"], ["keys", "Keyboard and accessibility"], ["limits", "Known limits"]] as const;
-const ENDPOINTS: [string, string, string, string][] = [
-  ["GET", "/cases", "ResolutionCase[]", "Cases with fields, confidence, status, AI run and log. The server must apply masking."],
-  ["POST", "/cases/{id}/decision", "{ status, note }", "Confirm, reject, pend, escalate or unlink. Requires a recent step-up for unlink. The server writes the audit event."],
-  ["POST", "/cases/{id}/corrections", "{ field, side, value, note }", "Corrects one source value and marks the analysis stale."],
-  ["GET", "/patients", "Patient[]", "Unified patient list. Names and dates of birth masked unless a reveal grant is active."],
-  ["GET", "/sessions", "SessionInfo[]", "Active sessions for the signed-in user."],
-  ["DELETE", "/sessions/{id}", "-", "Revokes one session."],
-  ["GET", "/system/status", "SystemStatus[]", "Health of API, identity resolution, FHIR services, database and exchange."],
-  ["PUT", "/settings/thresholds", "{ match, reject, term, note }", "Administrator only. Applies to new analyses only."],
-];
-const NEXT: [string, string][] = [
-  ["POST /auth/login, /auth/logout, /auth/step-up", "Identity provider flow with MFA, HTTP-only cookie session, and a short-lived step-up grant."],
-  ["POST /reveal", "Starts a time-limited reveal grant with a reason. The API returns unmasked values only while it is active."],
-  ["GET /audit", "Tamper-evident audit log, written by the server for every access and change."],
-  ["POST /datasets (multipart)", "Server-side upload with file checks, malware scan and isolated parsing. Returns a profile and suggested mapping."],
-  ["GET/POST /mappings", "Terminology suggestions from the agent layer, plus approve, correct and reject."],
-  ["GET/POST /exchanges", "FHIR exchange queue, retry and validation results from HAPI FHIR."],
-];
-const h2 = "scroll-mt-20 text-lg font-semibold";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+
+interface DocSection {
+  id: string;
+  title: string;
+  summary: string;
+  content: React.ReactNode;
+}
+
+const API_ENDPOINTS = [
+  { method: "POST", path: "/api/v1/auth/login", auth: "Public", desc: "Authenticate with email + password and issue JWT" },
+  { method: "GET", path: "/api/v1/auth/me", auth: "Authenticated", desc: "Return current user profile and effective role" },
+  { method: "POST", path: "/api/v1/ingestion/", auth: "Admin, Operator", desc: "Ingest Hospital A CSV or Hospital B JSON into PostgreSQL" },
+  { method: "GET", path: "/api/v1/patients/", auth: "All 4 roles", desc: "List unified Concord patient records" },
+  { method: "GET", path: "/api/v1/patients/{id}", auth: "All 4 roles", desc: "Retrieve masked/unmasked patient details" },
+  { method: "POST", path: "/api/v1/matching/run", auth: "Admin, Reviewer", desc: "Run LangGraph cross-hospital identity matching" },
+  { method: "GET", path: "/api/v1/reviews/pending", auth: "Admin, Reviewer", desc: "List pending human-review cases" },
+  { method: "POST", path: "/api/v1/reviews/{id}/decision", auth: "Admin, Reviewer", desc: "Submit MATCH or NO_MATCH human decision" },
+  { method: "POST", path: "/api/v1/fhir/convert-patient/{id}", auth: "Admin, Operator", desc: "Convert, validate clinical resources, and submit to HAPI FHIR" },
+  { method: "GET", path: "/api/v1/hospitals/", auth: "All 4 roles", desc: "List registered hospitals, status, and ingested counts" },
+  { method: "GET", path: "/api/v1/audit/", auth: "Admin, Auditor", desc: "Query tamper-evident hash-chained audit events" },
+  { method: "GET", path: "/api/v1/audit/verify", auth: "Admin, Auditor", desc: "Verify SHA-256 hash-chain integrity" },
+] as const;
+
 export default function DocumentationPage() {
+  const [query, setQuery] = useState("");
+  const [activeId, setActiveId] = useState("overview");
+
+  const apiBase =
+    process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "") || "http://127.0.0.1:8000";
+
+  const sections: DocSection[] = useMemo(
+    () => [
+      {
+        id: "overview",
+        title: "1. Documentation Overview",
+        summary: "Introduction to CONCORD Healthcare Interoperability & Patient Identity Platform.",
+        content: (
+          <div className="space-y-3 text-sm text-ink">
+            <p>
+              <strong>CONCORD</strong> is a healthcare interoperability and patient identity resolution platform built with Next.js, FastAPI, PostgreSQL, LangGraph, and HL7 FHIR R4 (HAPI FHIR).
+            </p>
+            <p className="text-mute">
+              Use the sidebar to jump between architecture, ingestion, identity matching, human review, FHIR R4 exchange, RBAC, audit logging, and known limitations.
+            </p>
+          </div>
+        ),
+      },
+      {
+        id: "getting-started",
+        title: "2. Getting Started",
+        summary: "Sign in, verify backend connectivity, and navigate by role.",
+        content: (
+          <ol className="list-decimal space-y-2 pl-5 text-sm text-ink">
+            <li>Sign in at <Link href="/login" className="font-medium text-lnk hover:underline">/login</Link> using your PostgreSQL-backed account.</li>
+            <li>Review live system health and KPIs on <Link href="/overview" className="font-medium text-lnk hover:underline">/overview</Link>.</li>
+            <li>Ingest hospital datasets on <Link href="/ingestion" className="font-medium text-lnk hover:underline">/ingestion</Link>, then run matching on <Link href="/resolution" className="font-medium text-lnk hover:underline">/resolution</Link>.</li>
+          </ol>
+        ),
+      },
+      {
+        id: "architecture",
+        title: "3. System Architecture",
+        summary: "Next.js frontend, FastAPI backend, PostgreSQL, LangGraph, and HAPI FHIR R4.",
+        content: (
+          <div className="space-y-2 text-sm text-ink">
+            <p><strong>Frontend:</strong> Next.js 14 (App Router, TypeScript, Tailwind CSS) communicating with FastAPI over REST + JWT.</p>
+            <p><strong>Backend:</strong> FastAPI with SQLAlchemy + Alembic migrations targeting PostgreSQL.</p>
+            <p><strong>Identity &amp; Standards:</strong> LangGraph-orchestrated patient matching and HL7 FHIR R4 resource conversion/submission to HAPI FHIR.</p>
+          </div>
+        ),
+      },
+      {
+        id: "ingestion",
+        title: "4. Data Ingestion",
+        summary: "Hospital A encounter-level CSV and Hospital B JSON ingestion.",
+        content: (
+          <div className="space-y-2 text-sm text-ink">
+            <p><strong>Hospital A (CSV):</strong> Encounter-level rows are grouped by <code className="rounded bg-canvas px-1">Patient_ID</code> and validated for <code className="rounded bg-canvas px-1">(Patient_ID, Encounter_ID)</code> uniqueness while preserving all clinical records.</p>
+            <p><strong>Hospital B (JSON):</strong> Flat patient records are validated for unique <code className="rounded bg-canvas px-1">MRN</code> / Source IDs.</p>
+            <p className="text-mute">Duplicate source records are skipped on repeated ingestion without double-counting, and <code className="rounded bg-canvas px-1">HospitalRegistry.last_successful_exchange</code> is updated in the same transaction.</p>
+          </div>
+        ),
+      },
+      {
+        id: "identity-resolution",
+        title: "5. Patient Identity Resolution",
+        summary: "LangGraph matching decisions: MATCH, NO_MATCH, and REVIEW.",
+        content: (
+          <div className="space-y-3 text-sm text-ink">
+            <div className="flex flex-wrap gap-2">
+              <StatusBadge tone="ok">MATCH</StatusBadge>
+              <span>Strong identity evidence. <strong>Does not automatically merge patient records.</strong></span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <StatusBadge tone="info">NO_MATCH</StatusBadge>
+              <span>Evidence indicates distinct patients. Records remain separate.</span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <StatusBadge tone="warn">REVIEW</StatusBadge>
+              <span>Conflicting or insufficient evidence. Routed to the Human Review Queue.</span>
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: "human-review",
+        title: "6. Human Review Workflow",
+        summary: "Clinical Reviewer & Administrator verification on /review.",
+        content: (
+          <p className="text-sm text-ink">
+            Reviewers inspect masked patient A/B demographics, matched/conflicting fields, and LLM reasoning on <Link href="/review" className="font-medium text-lnk hover:underline">/review</Link>, then record an explicit <code className="rounded bg-canvas px-1">MATCH</code> or <code className="rounded bg-canvas px-1">NO_MATCH</code> decision with optional feedback.
+          </p>
+        ),
+      },
+      {
+        id: "fhir",
+        title: "7. FHIR R4 Transformation & Validation",
+        summary: "Supported FHIR R4 resources and clinical validation.",
+        content: (
+          <p className="text-sm text-ink">
+            Concord converts PostgreSQL patient and clinical data into <strong>Patient</strong>, <strong>Encounter</strong>, <strong>Condition</strong>, <strong>MedicationRequest</strong>, <strong>Observation</strong>, <strong>Procedure</strong>, and <strong>AllergyIntolerance</strong> resources on <Link href="/fhir/transformation" className="font-medium text-lnk hover:underline">/fhir/transformation</Link>.
+          </p>
+        ),
+      },
+      {
+        id: "hapi",
+        title: "8. HAPI FHIR Integration",
+        summary: "Submission to HAPI FHIR R4 and error transparency.",
+        content: (
+          <p className="text-sm text-ink">
+            Validated resources are submitted to the configured HAPI FHIR R4 server. Backend and HAPI errors (such as <code className="rounded bg-canvas px-1">HAPI-0389: SEQ_RESOURCE_ID not found</code>) are surfaced directly without simulated success.
+          </p>
+        ),
+      },
+      {
+        id: "rbac",
+        title: "9. Authentication & RBAC",
+        summary: "JWT authentication and four database-authoritative roles.",
+        content: (
+          <ul className="list-disc space-y-1.5 pl-5 text-sm text-ink">
+            <li><strong>Administrator:</strong> Full access to configuration, user management, audit logs, ingestion, and review.</li>
+            <li><strong>Clinical Reviewer:</strong> Reviews uncertain AI matches, terminology mappings, and patient records.</li>
+            <li><strong>Interoperability Operator:</strong> Manages hospital registry, data ingestion, and FHIR transformation/exchange.</li>
+            <li><strong>Auditor:</strong> Read-only oversight of audit logs, analytics, and masked patient records.</li>
+          </ul>
+        ),
+      },
+      {
+        id: "privacy-audit",
+        title: "10. Privacy & Audit",
+        summary: "PII masking, logged reveals, and SHA-256 hash-chained audit_events.",
+        content: (
+          <p className="text-sm text-ink">
+            Patient PII is masked by default. Reveals require a reason and are logged. Audit events are persisted in PostgreSQL <code className="rounded bg-canvas px-1">audit_events</code> with SHA-256 hash-chaining, secret redaction, and advisory-lock concurrency protection, verifiable at <Link href="/audit" className="font-medium text-lnk hover:underline">/audit</Link>.
+          </p>
+        ),
+      },
+      {
+        id: "api-reference",
+        title: "11. API Reference",
+        summary: "Verified FastAPI v1 endpoints and Swagger UI.",
+        content: (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-mute">Interactive OpenAPI documentation:</span>
+              <a href={`${apiBase}/docs`} target="_blank" rel="noreferrer" className="btn px-3 py-1 text-xs">
+                <span>Open Swagger UI</span>
+                <ExternalLink aria-hidden className="h-3.5 w-3.5" />
+              </a>
+            </div>
+            <div className="overflow-x-auto rounded-xl border border-line">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-canvas/60">
+                  <tr>
+                    <th className="th">Method</th>
+                    <th className="th">Path</th>
+                    <th className="th">Authorization</th>
+                    <th className="th">Description</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {API_ENDPOINTS.map((ep) => (
+                    <tr key={ep.path}>
+                      <td className="td"><StatusBadge tone={ep.method === "GET" ? "info" : "ok"}>{ep.method}</StatusBadge></td>
+                      <td className="td font-mono font-semibold text-ink">{ep.path}</td>
+                      <td className="td text-mute">{ep.auth}</td>
+                      <td className="td text-ink">{ep.desc}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: "troubleshooting",
+        title: "12. Troubleshooting",
+        summary: "Common operational checks for PostgreSQL, HAPI FHIR, and Next.js.",
+        content: (
+          <ul className="list-disc space-y-1.5 pl-5 text-sm text-ink">
+            <li><strong>401 Unauthorized:</strong> Ensure your session JWT is active; expired tokens are cleared automatically.</li>
+            <li><strong>HAPI FHIR Unavailable:</strong> Check <Link href="/overview" className="font-medium text-lnk hover:underline">/overview</Link> System Health and verify the HAPI FHIR server is running.</li>
+            <li><strong>Next.js Chunk 404s:</strong> Never run <code className="rounded bg-canvas px-1">next build</code> and <code className="rounded bg-canvas px-1">next dev</code> concurrently against the same <code className="rounded bg-canvas px-1">.next</code> directory.</li>
+          </ul>
+        ),
+      },
+      {
+        id: "limitations",
+        title: "13. Known Limitations",
+        summary: "Transparent engineering limitations and readiness status.",
+        content: (
+          <div className="space-y-2 rounded-xl border border-warn/30 bg-warnbg/40 p-4 text-sm text-ink">
+            <div className="flex items-center gap-2 font-semibold text-warn">
+              <ShieldAlert aria-hidden className="h-4 w-4" />
+              <span>Concord is not production-ready</span>
+            </div>
+            <ul className="list-disc space-y-1 pl-5 text-xs text-ink">
+              <li>Hospital-level tenant isolation is not implemented.</li>
+              <li>Application-level rate limiting remains incomplete.</li>
+              <li>Live LLM evaluation is not equivalent to the offline 14-case baseline.</li>
+              <li>Interactive browser verification is incomplete for some workflows.</li>
+              <li>Database-level audit immutability is not enforced, although hash-chain verification detects tampering.</li>
+            </ul>
+          </div>
+        ),
+      },
+    ],
+    [apiBase]
+  );
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return sections;
+    return sections.filter(
+      (s) => s.title.toLowerCase().includes(q) || s.summary.toLowerCase().includes(q)
+    );
+  }, [sections, query]);
+
   return (
-    <>
-      <PageHeader title="Documentation" description="How CONCORD works, what each screen does, and what your backend needs to provide." />
-      <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
-        <nav aria-label="On this page" className="panel h-fit p-3 lg:sticky lg:top-20"><ul className="space-y-1">{TOC.map(([id, l]) => <li key={id}><a className="block rounded px-2 py-1 text-lnk hover:bg-canvas" href={`#${id}`}>{l}</a></li>)}</ul></nav>
-        <article className="max-w-3xl space-y-8 [&_p]:text-mute [&_li]:text-mute">
-          <section><h2 id="workflow" className={h2}>How CONCORD works</h2>
-            <p className="mt-2">Hospital data comes in, is cleaned and mapped to one common schema, and CONCORD proposes which records are the same patient. People decide the uncertain ones. Approved data becomes FHIR R4, is validated, and is exchanged through the API.</p>
-            <ol className="mt-3 list-decimal space-y-1 pl-5"><li><b className="text-ink">Ingest:</b> upload CSV, Excel (.xlsx) or JSON. Profile it, map columns, validate and process.</li><li><b className="text-ink">Map terminology:</b> local codes become standard codes (ICD-10, LOINC, RxNorm, SNOMED CT). A person approves each mapping.</li><li><b className="text-ink">Resolve identity:</b> the AI suggests MATCH, NO_MATCH or REVIEW using thresholds an administrator sets.</li><li><b className="text-ink">Review:</b> reviewers confirm, reject, correct, escalate or unlink, with notes. Every decision is logged.</li><li><b className="text-ink">Transform and validate:</b> common schema to FHIR R4, then structural checks.</li><li><b className="text-ink">Exchange:</b> validated resources go to the destination hospital through the API.</li></ol></section>
-          <section><h2 id="roles" className={h2}>Roles</h2>
-            <ul className="mt-2 list-disc space-y-1 pl-5"><li><b className="text-ink">Administrator:</b> hospitals, access, thresholds, idle timeout.</li><li><b className="text-ink">Clinical Reviewer:</b> decides uncertain matches and approves mappings.</li><li><b className="text-ink">Interoperability Operator:</b> runs ingestion, transformation and exchange.</li><li><b className="text-ink">Auditor:</b> reads the audit trail.</li></ul><p className="mt-2">Mock mode uses a role label selected at sign-in. Live mode derives the displayed role from the authenticated backend user; the backend enforces permissions.</p></section>
-          <section><h2 id="screens" className={h2}>Screens</h2>
-            <ul className="mt-2 list-disc space-y-1 pl-5"><li><b className="text-ink">Overview:</b> what needs attention, counts, data flow and system status.</li><li><b className="text-ink">Data Ingestion:</b> add, profile, map, validate, process and download datasets. Remove a dataset from the list at any time.</li><li><b className="text-ink">Terminology Mapping:</b> review suggested code mappings, alternatives and evidence.</li><li><b className="text-ink">Patients, Identity Resolution, Review Queue:</b> records, the decision screen, and cases waiting for a person.</li><li><b className="text-ink">Transformation, Validation, API Exchange:</b> the FHIR path, issues to fix, and exchange status with retry.</li><li><b className="text-ink">Hospitals, Analytics, Audit, Security Center, Settings:</b> network health, quality trends, the log, sessions, and configuration.</li></ul></section>
-          <section><h2 id="security" className={h2}>Security model</h2>
-            <p className="mt-2">Patient details are masked until someone reveals them with a reason. Reveals last 5 minutes and are logged. Risky actions ask for a password and 6-digit code. Idle sessions warn, then lock. A watermark shows the user and time.</p>
-            <p className="mt-2"><b className="text-ink">The browser is not the security boundary.</b> These features are for people. The backend must enforce:</p>
-            <ul className="mt-2 list-disc space-y-1 pl-5"><li>Authenticate sign-in through FastAPI and validate access tokens.</li><li>A permission check on every request, and masking decided by the API.</li><li>Per-hospital data isolation, encryption in transit and at rest.</li><li>Tamper-evident audit logs written by the server.</li><li>HAPI FHIR kept private behind FastAPI. The browser never calls the model or FHIR server.</li><li>Uploads checked and parsed on the server. No patient data sent to outside model providers.</li></ul></section>
-          <section><h2 id="api" className={h2}>API contract</h2>
-            <p className="mt-2">The client lives in <code className="rounded bg-canvas px-1">lib/api.ts</code> and sends the saved access token as a bearer token in the <code className="rounded bg-canvas px-1">Authorization</code> header, along with cookies. A 401 clears the token and signs the user out; a 403 indicates that the role is not allowed.</p>
-            <div className="panel mt-3 overflow-x-auto"><table className="w-full text-[13px]"><thead><tr>{["Method", "Path", "Body or result", "Notes"].map((h) => <th key={h} scope="col" className="th">{h}</th>)}</tr></thead><tbody>{ENDPOINTS.map((e) => <tr key={e[1] + e[0]}><td className="td font-mono text-xs">{e[0]}</td><td className="td font-mono text-xs">{e[1]}</td><td className="td font-mono text-xs">{e[2]}</td><td className="td text-mute">{e[3]}</td></tr>)}</tbody></table></div>
-            <h3 className="mt-4 font-semibold">Endpoints the next version needs</h3>
-            <ul className="mt-2 list-disc space-y-1 pl-5">{NEXT.map(([a, b]) => <li key={a}><code className="rounded bg-canvas px-1">{a}</code>: {b}</li>)}</ul>
-            <h3 className="mt-4 font-semibold">Example case</h3>
-            <pre tabIndex={0} className="mt-2 overflow-auto rounded-lg bg-canvas p-3.5 font-mono text-xs leading-relaxed">{`{
-  "id": "RC-2041", "patientAId": "A-10294", "patientBId": "B-88421",
-  "confidence": 96.8, "status": "Open", "priority": "High",
-  "fields": [{ "label": "Phone", "a": "+91 …", "b": "+91 …", "state": "conflict" }],
-  "run": { "id": "RUN-2041A7", "model": "…", "orchestrator": "LangGraph",
-           "steps": [{ "name": "Patient resolution", "status": "Completed", "summary": "…" }] }
-}`}</pre></section>
-          <section><h2 id="keys" className={h2}>Keyboard and accessibility</h2>
-            <ul className="mt-2 list-disc space-y-1 pl-5"><li><kbd className="rounded border border-line px-1">Ctrl</kbd> + <kbd className="rounded border border-line px-1">K</kbd> focuses search.</li><li>Tabs (for example on Transformation) use the left and right arrow keys.</li><li>Dialogs trap focus, close with Esc, and return focus to where you were.</li><li>Status always shows an icon and text, never colour alone. Motion stops when your system asks for reduced motion.</li><li>Each chart has a table version under &quot;View as table&quot;.</li></ul></section>
-          <section><h2 id="limits" className={h2}>Known limits</h2>
-            <ul className="mt-2 list-disc space-y-1 pl-5"><li>Mock mode uses synthetic data held in the browser tab. It resets when you reload or sign out.</li><li>Excel support covers .xlsx only. Legacy .xls files must be saved as .xlsx, CSV or JSON.</li><li>AI confidence, model names and prompt versions are demo values. Re-run scoring is a simple formula.</li><li>Undo reverses what you see. With a real backend it needs a server-side revert.</li><li>Terminology codes are examples. Verify them against the official releases before any real use.</li><li>This is not a compliance certification. Compliance depends on your backend, contracts and process.</li></ul></section>
-        </article>
+    <div className="space-y-6">
+      <PageHeader
+        title="Documentation"
+        description="Technical architecture, workflows, RBAC, API reference, and known limitations."
+      >
+        <a href={`${apiBase}/docs`} target="_blank" rel="noreferrer" className="btn">
+          <span>Swagger UI</span>
+          <ExternalLink aria-hidden className="h-3.5 w-3.5" />
+        </a>
+      </PageHeader>
+
+      <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
+        <aside className="panel h-fit space-y-3 p-3">
+          <div className="flex items-center gap-2 rounded-lg border border-line bg-canvas px-2.5 py-1.5 focus-within:border-action">
+            <Search aria-hidden className="h-4 w-4 shrink-0 text-mute" />
+            <input
+              type="search"
+              aria-label="Search documentation"
+              placeholder="Search sections..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="min-w-0 flex-1 bg-transparent text-xs text-ink placeholder:text-mute outline-none"
+            />
+          </div>
+          <nav aria-label="Documentation sections" className="space-y-0.5">
+            {filtered.map((s) => (
+              <a
+                key={s.id}
+                href={`#${s.id}`}
+                onClick={() => setActiveId(s.id)}
+                className={clsx(
+                  "flex items-center gap-2 rounded-lg border-l-[3px] px-2.5 py-2 text-xs transition-colors",
+                  activeId === s.id
+                    ? "border-accent bg-canvas font-semibold text-ink"
+                    : "border-transparent text-mute hover:bg-canvas/70 hover:text-ink"
+                )}
+              >
+                <BookOpen aria-hidden className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{s.title}</span>
+              </a>
+            ))}
+          </nav>
+        </aside>
+
+        <div className="space-y-4">
+          {filtered.length === 0 ? (
+            <section className="panel">
+              <EmptyState
+                title="No matching documentation sections"
+                action={
+                  <button type="button" className="btn" onClick={() => setQuery("")}>
+                    Clear search
+                  </button>
+                }
+              />
+            </section>
+          ) : (
+            filtered.map((s) => (
+              <section key={s.id} id={s.id} className="panel scroll-mt-20 p-5">
+                <h2 className="text-base font-semibold text-ink">{s.title}</h2>
+                <p className="mt-0.5 text-xs text-mute">{s.summary}</p>
+                <div className="mt-4 border-t border-line pt-4">{s.content}</div>
+              </section>
+            ))
+          )}
+        </div>
       </div>
-    </>
+    </div>
   );
 }

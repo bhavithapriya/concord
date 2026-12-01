@@ -71,11 +71,14 @@ export function guessMap(cols: string[]): Record<FieldKey, string> {
   }
   return m;
 }
+const MONTHS: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
 export function isoDate(v: string): string {
   v = v.trim(); let y: number, m: number, d: number, x: RegExpMatchArray | null;
   if ((x = v.match(/^(\d{4})-(\d{2})-(\d{2})/))) { y = +x[1]; m = +x[2]; d = +x[3]; }
   else if ((x = v.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/))) { d = +x[1]; m = +x[2]; y = +x[3]; }
+  else if ((x = v.match(/^(\d{1,2})[\s/-]([a-zA-Z]{3})[\s/-](\d{4})$/))) { d = +x[1]; m = MONTHS[x[2].toLowerCase()] ?? 0; y = +x[3]; }
   else return "";
+  if (!m) return "";
   const t = new Date(Date.UTC(y, m - 1, d));
   return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}` : "";
 }
@@ -83,7 +86,37 @@ const title = (s: string) => s.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCa
 const normName = (v: string) => title(v.includes(",") ? v.split(",").map((x) => x.trim()).reverse().join(" ") : v.trim());
 const normSex = (v: string) => { const s = v.trim().toLowerCase(); return ["m", "male"].includes(s) ? "male" : ["f", "female"].includes(s) ? "female" : s ? "other" : "unknown"; };
 export const mapped = (d: Dataset) => !!(d.map.id && d.map.name && d.map.dob);
+
+export function findEncounterColumn(cols: string[]): string | undefined {
+  return cols.find((c) => {
+    const norm = c.toLowerCase().replace(/[^a-z_]/g, "");
+    return norm === "encounter_id" || norm === "encounterid";
+  });
+}
+
+export function isEncounterLevelDataset(d: Dataset): boolean {
+  return Boolean(d.map.id && findEncounterColumn(d.cols));
+}
+
+function resolveRowName(d: Dataset, r: Row, mappedName: string): string {
+  const firstCol = d.cols.find((c) => c.toLowerCase().replace(/[^a-z_]/g, "") === "first_name");
+  const lastCol = d.cols.find((c) => c.toLowerCase().replace(/[^a-z_]/g, "") === "last_name");
+  if (firstCol && lastCol && (d.map.name === firstCol || d.map.name === lastCol)) {
+    const combined = `${String(r[firstCol] ?? "").trim()} ${String(r[lastCol] ?? "").trim()}`.trim();
+    return normName(combined);
+  }
+  return normName(mappedName);
+}
+
 export function runDataset(d: Dataset): RunResult {
+  const encounterCol = findEncounterColumn(d.cols);
+  if (encounterCol && d.map.id) {
+    return runEncounterDataset(d, encounterCol);
+  }
+  return runFlatDataset(d);
+}
+
+function runFlatDataset(d: Dataset): RunResult {
   const seen = new Set<string>(), ok: Norm[] = [], bad: Issue[] = [], warn: Issue[] = [];
   d.rows.forEach((r, i) => {
     const g = (k: FieldKey) => (d.map[k] ? String(r[d.map[k]] ?? "").trim() : "");
@@ -96,6 +129,106 @@ export function runDataset(d: Dataset): RunResult {
     if (e.length) bad.push({ rec: i + 1, msg: e.join("; ") });
     else { ok.push(o); if (o.sex === "unknown" || !o.phone) warn.push({ rec: i + 1, msg: o.sex === "unknown" ? "Sex is missing" : "Phone is missing" }); }
   });
+  return { ok, bad, warn };
+}
+
+interface EncounterRowData {
+  rec: number;
+  name: string;
+  rawDob: string;
+  dob: string;
+  sex: string;
+  phone: string;
+}
+
+function runEncounterDataset(d: Dataset, encounterCol: string): RunResult {
+  const ok: Norm[] = [], bad: Issue[] = [], warn: Issue[] = [];
+  const seenEncounters = new Set<string>();
+  const groups = new Map<string, EncounterRowData[]>();
+
+  d.rows.forEach((r, i) => {
+    const rec = i + 1;
+    const g = (k: FieldKey) => (d.map[k] ? String(r[d.map[k]] ?? "").trim() : "");
+    const id = g("id");
+    const encounterId = String(r[encounterCol] ?? "").trim();
+    const rawDob = g("dob");
+    const dob = isoDate(rawDob);
+    const name = resolveRowName(d, r, g("name"));
+    const sex = normSex(g("sex"));
+    const phone = g("phone").replace(/[^\d+]/g, "");
+
+    const rowErrors: string[] = [];
+    if (!id) rowErrors.push("Source ID is missing");
+    if (!encounterId) rowErrors.push("Encounter ID is missing");
+    if (id && encounterId) {
+      const pairKey = `${id}\u0000${encounterId}`;
+      if (seenEncounters.has(pairKey)) {
+        rowErrors.push(`Duplicate Encounter ID ${encounterId} for patient ${id}`);
+      } else {
+        seenEncounters.add(pairKey);
+      }
+    }
+    if (rawDob && !dob) {
+      rowErrors.push("Date of birth is not a valid date");
+    }
+
+    if (rowErrors.length > 0) {
+      bad.push({ rec, msg: rowErrors.join("; ") });
+      return;
+    }
+
+    const list = groups.get(id) ?? [];
+    list.push({ rec, name, rawDob, dob, sex, phone });
+    groups.set(id, list);
+  });
+
+  for (const [id, rows] of groups.entries()) {
+    const firstRec = rows[0].rec;
+    const mergedName = rows.find((x) => x.name)?.name ?? "";
+    const mergedDob = rows.find((x) => x.dob)?.dob ?? "";
+    const mergedSex = rows.find((x) => x.sex !== "unknown")?.sex ?? "unknown";
+    const mergedPhone = rows.find((x) => x.phone)?.phone ?? "";
+
+    const distinctNames = new Set(rows.map((x) => x.name.toLowerCase()).filter(Boolean));
+    const distinctDobs = new Set(rows.map((x) => x.dob).filter(Boolean));
+    const distinctSexes = new Set(rows.map((x) => x.sex).filter((s) => s !== "unknown"));
+
+    const conflicts: string[] = [];
+    if (distinctNames.size > 1) conflicts.push("name");
+    if (distinctDobs.size > 1) conflicts.push("date of birth");
+    if (distinctSexes.size > 1) conflicts.push("sex");
+
+    if (conflicts.length > 0) {
+      warn.push({
+        rec: firstRec,
+        msg: `Conflicting ${conflicts.join(", ")} across encounters for patient ${id}`,
+      });
+    }
+
+    if (!mergedName) {
+      bad.push({ rec: firstRec, msg: `Name is missing for patient ${id}` });
+      continue;
+    }
+
+    if (!mergedDob) {
+      warn.push({ rec: firstRec, msg: `Date of birth is missing for patient ${id}` });
+    }
+    if (mergedSex === "unknown") {
+      warn.push({ rec: firstRec, msg: `Sex is missing for patient ${id}` });
+    }
+    if (!mergedPhone) {
+      warn.push({ rec: firstRec, msg: `Phone is missing for patient ${id}` });
+    }
+
+    ok.push({
+      id,
+      name: mergedName,
+      dob: mergedDob,
+      sex: mergedSex,
+      phone: mergedPhone,
+    });
+  }
+
   return { ok, bad, warn };
 }
 export const PII = /name|dob|birth|phone|mobile|email|address|ssn|aadhaar|aadhar|passport|mrn|insurance/i;
@@ -137,4 +270,50 @@ export const OUT_HEAD = ["source_id", "name", "date_of_birth", "sex", "phone"];
 export const outRows = (r: RunResult) => r.ok.map((o) => [o.id, o.name, o.dob, o.sex, o.phone]);
 export function fhirBundle(r: RunResult) {
   return { resourceType: "Bundle", type: "collection", entry: r.ok.map((o) => ({ resource: { resourceType: "Patient", identifier: [{ value: o.id }], name: [{ text: o.name }], gender: o.sex, birthDate: o.dob, ...(o.phone ? { telecom: [{ system: "phone", value: o.phone }] } : {}) } })) };
+}
+
+export interface ValidationOutcome {
+  passed: boolean;
+  status: "passed" | "passed_with_warnings" | "failed";
+  validCount: number;
+  errorCount: number;
+  warningCount: number;
+  errors: Issue[];
+  warnings: Issue[];
+  mappingError: string | null;
+  result: RunResult | null;
+}
+
+export function validateDatasetForIngestion(d: Dataset): ValidationOutcome {
+  if (!mapped(d)) {
+    return {
+      passed: false,
+      status: "failed",
+      validCount: 0,
+      errorCount: 1,
+      warningCount: 0,
+      errors: [{ rec: 0, msg: "Map Source ID, Name and Date of birth before validating." }],
+      warnings: [],
+      mappingError: "Map Source ID, Name and Date of birth before validating.",
+      result: null,
+    };
+  }
+  const result = runDataset(d);
+  const passed = result.ok.length > 0 && result.bad.length === 0;
+  const status = !passed
+    ? "failed"
+    : result.warn.length > 0
+      ? "passed_with_warnings"
+      : "passed";
+  return {
+    passed,
+    status,
+    validCount: result.ok.length,
+    errorCount: result.bad.length,
+    warningCount: result.warn.length,
+    errors: result.bad,
+    warnings: result.warn,
+    mappingError: null,
+    result,
+  };
 }

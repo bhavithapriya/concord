@@ -329,19 +329,45 @@ export const isMock = !BASE;
 
 const AUTH_TOKEN_KEY = "concord_access_token";
 
+function isJwtValidAndUnexpired(token: string): boolean {
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return false;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded)) as { exp?: unknown; sub?: unknown };
+    if (typeof payload.exp !== "number" || typeof payload.sub !== "string" || !payload.sub) {
+      return false;
+    }
+    return payload.exp * 1000 > Date.now();
+  } catch {
+    return false;
+  }
+}
+
 export function getAuthToken(): string | null {
   if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(AUTH_TOKEN_KEY);
+  // Clear any legacy localStorage token so stale cross-session tokens never auto-redirect /login.
+  window.localStorage.removeItem(AUTH_TOKEN_KEY);
+  const token = window.sessionStorage.getItem(AUTH_TOKEN_KEY);
+  if (!token) return null;
+  if (!isJwtValidAndUnexpired(token)) {
+    window.sessionStorage.removeItem(AUTH_TOKEN_KEY);
+    return null;
+  }
+  return token;
 }
 
 export function setAuthToken(token: string): void {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(AUTH_TOKEN_KEY, token);
+  window.localStorage.removeItem(AUTH_TOKEN_KEY);
+  window.sessionStorage.setItem(AUTH_TOKEN_KEY, token);
 }
 
 export function clearAuthToken(): void {
   if (typeof window === "undefined") return;
   window.localStorage.removeItem(AUTH_TOKEN_KEY);
+  window.sessionStorage.removeItem(AUTH_TOKEN_KEY);
 }
 
 // =====================================================
@@ -739,3 +765,318 @@ const mock: Api = {
 // =====================================================
 
 export const api: Api = isMock ? mock : http;
+
+
+// =====================================================
+// TERMINOLOGY MAPPING API
+// =====================================================
+
+export interface TerminologyMappingRecord {
+  id: string;
+  source_system: string;
+  source_code: string;
+  source_display: string | null;
+  domain: string;
+  target_system: string | null;
+  target_code: string | null;
+  target_display: string | null;
+  mapping_status: "unmapped" | "pending" | "approved" | "corrected" | "rejected";
+  mapping_method: string;
+  validation_status: "unvalidated" | "validated" | "unmapped" | "rejected";
+  confidence: number | null;
+  notes: string | null;
+  created_by: string;
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TerminologyMappingHistoryRecord {
+  id: string;
+  mapping_id: string;
+  action: string;
+  previous_status: string | null;
+  new_status: string;
+  previous_target_system: string | null;
+  previous_target_code: string | null;
+  new_target_system: string | null;
+  new_target_code: string | null;
+  validation_status: string;
+  notes: string | null;
+  changed_by: string;
+  changed_at: string;
+}
+
+export interface UnmappedCodeRecord {
+  source_system: string;
+  source_code: string;
+  source_display: string | null;
+  domain: string;
+  occurrence_count: number;
+}
+
+const TERM_API_BASE =
+  (typeof process !== "undefined" && process.env?.NEXT_PUBLIC_API_URL) ||
+  "http://127.0.0.1:8000";
+
+async function termFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getAuthToken();
+  const res = await fetch(`${TERM_API_BASE}/api/v1/terminology${path}`, {
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(init?.headers ?? {}),
+    },
+    ...init,
+  });
+  if (!res.ok) {
+    if (res.status === 401) {
+      clearAuthToken();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("concord:unauthorized"));
+      }
+    }
+    const text = await res.text().catch(() => "");
+    throw new Error(text || `Terminology API error (${res.status})`);
+  }
+  return res.json() as Promise<T>;
+}
+
+export function listTerminologyMappings(params?: {
+  domain?: string;
+  mapping_status?: string;
+  search?: string;
+}): Promise<TerminologyMappingRecord[]> {
+  const q = new URLSearchParams();
+  if (params?.domain && params.domain !== "All") q.set("domain", params.domain);
+  if (params?.mapping_status && params.mapping_status !== "All") {
+    q.set("mapping_status", params.mapping_status);
+  }
+  if (params?.search?.trim()) q.set("search", params.search.trim());
+  const qs = q.toString();
+  return termFetch<TerminologyMappingRecord[]>(qs ? `/?${qs}` : "/");
+}
+
+export function listUnmappedTerminologyCodes(): Promise<UnmappedCodeRecord[]> {
+  return termFetch<UnmappedCodeRecord[]>("/unmapped");
+}
+
+export function getTerminologyMappingHistory(
+  mappingId: string
+): Promise<TerminologyMappingHistoryRecord[]> {
+  return termFetch<TerminologyMappingHistoryRecord[]>(`/${mappingId}/history`);
+}
+
+export function createTerminologyMapping(payload: {
+  source_system: string;
+  source_code: string;
+  source_display?: string | null;
+  domain: string;
+  target_system?: string | null;
+  target_code?: string | null;
+  target_display?: string | null;
+  mapping_status?: string;
+  notes?: string | null;
+}): Promise<TerminologyMappingRecord> {
+  return termFetch<TerminologyMappingRecord>("/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateTerminologyMapping(
+  mappingId: string,
+  payload: {
+    target_system?: string | null;
+    target_code?: string | null;
+    target_display?: string | null;
+    mapping_status?: string;
+    notes?: string | null;
+  }
+): Promise<TerminologyMappingRecord> {
+  return termFetch<TerminologyMappingRecord>(`/${mappingId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function validateTerminologyMapping(
+  mappingId: string,
+  notes?: string
+): Promise<TerminologyMappingRecord> {
+  return termFetch<TerminologyMappingRecord>(`/${mappingId}/validate`, {
+    method: "POST",
+    body: JSON.stringify({ notes: notes ?? null }),
+  });
+}
+
+
+// =====================================================
+// HOSPITALS REGISTRY API
+// =====================================================
+
+export interface HospitalRecord {
+  id: string;
+  name: string;
+  source_system: string;
+  endpoint_url: string | null;
+  status: "Registered" | "Connected" | "Disconnected" | "Error";
+  last_successful_exchange: string | null;
+  last_failed_exchange: string | null;
+  last_error: string | null;
+  ingested_records_count: number;
+  created_by: string;
+  updated_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+async function hospFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getAuthToken();
+  const res = await fetch(`${TERM_API_BASE}/api/v1/hospitals${path}`, {
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(init?.headers ?? {}),
+    },
+    ...init,
+  });
+  if (!res.ok) {
+    if (res.status === 401) {
+      clearAuthToken();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("concord:unauthorized"));
+      }
+    }
+    const text = await res.text().catch(() => "");
+    throw new Error(text || `Hospitals API error (${res.status})`);
+  }
+  return res.json() as Promise<T>;
+}
+
+export function listHospitals(): Promise<HospitalRecord[]> {
+  return hospFetch<HospitalRecord[]>("/");
+}
+
+export function registerHospital(payload: {
+  name: string;
+  source_system: string;
+  endpoint_url?: string | null;
+  status?: HospitalRecord["status"];
+}): Promise<HospitalRecord> {
+  return hospFetch<HospitalRecord>("/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateHospital(
+  hospitalId: string,
+  payload: {
+    status?: HospitalRecord["status"];
+    endpoint_url?: string | null;
+    last_error?: string | null;
+  }
+): Promise<HospitalRecord> {
+  return hospFetch<HospitalRecord>(`/${hospitalId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+
+// =====================================================
+// ADMINISTRATOR USER MANAGEMENT API
+// =====================================================
+
+export interface AdminUserRecord {
+  id: string;
+  email: string;
+  is_active: boolean;
+  is_admin: boolean;
+  role: "Administrator" | "Clinical Reviewer" | "Interoperability Operator" | "Auditor";
+  created_at: string | null;
+}
+
+async function usersFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getAuthToken();
+  const res = await fetch(`${TERM_API_BASE}/api/v1/users${path}`, {
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(init?.headers ?? {}),
+    },
+    ...init,
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    let detail = `Users API error (${res.status})`;
+    try {
+      const parsed = JSON.parse(text) as { detail?: string };
+      if (parsed?.detail) detail = parsed.detail;
+    } catch {
+      // ignore non-JSON error body
+    }
+    throw new Error(detail);
+  }
+  return res.json() as Promise<T>;
+}
+
+export function listAdminUsers(): Promise<AdminUserRecord[]> {
+  return usersFetch<AdminUserRecord[]>("/");
+}
+
+export function createAdminUser(payload: {
+  email: string;
+  password: string;
+  role: AdminUserRecord["role"];
+  is_active: boolean;
+}): Promise<AdminUserRecord> {
+  return usersFetch<AdminUserRecord>("/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAdminUserProfile(
+  userId: string,
+  payload: { email: string }
+): Promise<AdminUserRecord> {
+  return usersFetch<AdminUserRecord>(`/${userId}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateAdminUserRole(
+  userId: string,
+  role: AdminUserRecord["role"]
+): Promise<AdminUserRecord> {
+  return usersFetch<AdminUserRecord>(`/${userId}/role`, {
+    method: "PATCH",
+    body: JSON.stringify({ role }),
+  });
+}
+
+export function updateAdminUserStatus(
+  userId: string,
+  is_active: boolean
+): Promise<AdminUserRecord> {
+  return usersFetch<AdminUserRecord>(`/${userId}/status`, {
+    method: "PATCH",
+    body: JSON.stringify({ is_active }),
+  });
+}
+
+export function resetAdminUserPassword(
+  userId: string,
+  new_password: string
+): Promise<{ detail: string }> {
+  return usersFetch<{ detail: string }>(`/${userId}/reset-password`, {
+    method: "POST",
+    body: JSON.stringify({ new_password }),
+  });
+}

@@ -95,9 +95,9 @@ listed again here.
 | COMPLETED | Inspect repository, Git state, and migration state. | Worktree is on `develop`, at `ae71ba4`; the prior implementation remains uncommitted. The configured database reports Alembic revision `20261126_add_user_role` (head). No migration was created in this recovery pass. |
 | PARTIALLY COMPLETED | Four-role RBAC. | The four roles are represented in the user model/schema and frontend route policy. Fresh tests cover role identity and selected audit, review, FHIR, settings, and ingestion policies. Ingestion now permits only Administrator and Interoperability Operator. A complete API endpoint-by-endpoint authorization matrix remains to be verified. |
 | PARTIALLY COMPLETED | Handle unmapped terminology safely. | Lab observation codes now receive the LOINC URI only when found in `data/terminology/loinc/loinc_codes.csv`; unrecognized codes are preserved without claiming a LOINC system. Known and local-code cases pass `tests/test_fhir_observation.py`. Other clinical code systems are still pass-through and are not generally validated or translated. |
-| NOT STARTED | Terminology UI/backend integration and persistent mapping decisions. | The UI currently uses client-side `useWork` state; no terminology API router or persisted mapping model was found. Do not treat demo content as backend integration. Define the mapping API and persistence contract before implementing it. |
-| PARTIALLY COMPLETED | Analytics backend integration. | `GET /api/v1/dashboard/summary` aggregates PostgreSQL counts and HAPI resource counts, and the live Analytics page calls it. This recovery verified the database migration connection but did not exercise the authenticated dashboard endpoint against live application data; HAPI metrics remain unavailable while HAPI is offline. |
-| PARTIALLY COMPLETED | Hospitals backend integration. | The live Hospitals page calls the dashboard summary and system-health endpoints and displays source-system counts plus global database/HAPI status. Per-hospital connectivity and exchange status are not backed by a hospital registry or dedicated API. |
+| COMPLETED | Terminology UI/backend integration and persistent mapping decisions. | Implemented `TerminologyMapping` & `TerminologyMappingHistory` models (`backend/app/models/terminology.py`), Alembic migration `20261130_add_terminology_mappings`, service (`backend/app/services/terminology_service.py`), RBAC-protected router (`/api/v1/terminology/`), and frontend integration (`frontend/app/(app)/terminology/page.tsx`, `frontend/lib/api.ts`). Verified: `tests/test_terminology_api.py` (3/3 PASSED), `tests/test_rbac_roles.py` (11/11 PASSED), `tests/test_fhir_observation.py` (1/1 PASSED), and `npm --prefix frontend run typecheck` (PASS). |
+| COMPLETED | Analytics backend integration. | `GET /api/v1/dashboard/summary` supports optional `start_date`/`end_date` filters and aggregates PostgreSQL counts + HAPI status. `frontend/app/(app)/analytics/page.tsx` distinguishes unavailable HAPI FHIR from zero records. Verified in `tests/test_analytics_and_hospitals.py::test_dashboard_summary_with_date_filters` (PASS) and `npm --prefix frontend run typecheck` (PASS). |
+| COMPLETED | Hospitals backend integration. | Implemented `HospitalRegistry` model (`backend/app/models/hospital.py`), Alembic migration `20261130_add_hospital_registry`, RBAC-protected `/api/v1/hospitals/` router (`backend/app/api/v1/hospitals.py`), and live UI (`frontend/app/(app)/hospitals/page.tsx`) tracking `Registered`/`Connected`/`Disconnected`/`Error` + ingested record counts. Verified in `tests/test_analytics_and_hospitals.py::test_hospitals_registry_crud_and_rbac` (PASS). |
 | BLOCKED | Live HAPI FHIR submit/read-back. | `http://localhost:8080/fhir/metadata` timed out during this audit, and the `docker` command is unavailable. Live integration tests were not started; offline HAPI client tests passed. Start HAPI in an environment with Docker, then run the marked integration tests and verify read-back. |
 | PARTIALLY COMPLETED | Frontend route verification. | Seventeen page routes were found under `frontend/app`; TypeScript checking passed and all 12 frontend RBAC/API contract tests passed. Browser-level page smoke testing was not run in this recovery pass. |
 | COMPLETED | Offline ingestion, terminology, FHIR, and selected RBAC regression checks. | Fresh runs passed: 48 backend workflow/RBAC tests; 36 data-ingestion, normalization, FHIR, terminology, and offline-HAPI tests; 14 FHIR/terminology-validation tests; and 26 RBAC plus ingestion API tests after aligning the ingestion test identity to the Interoperability Operator role. Frontend type-check passed and 12 Node tests passed. These suites overlap and should not be summed. |
@@ -111,3 +111,46 @@ listed again here.
   evidence that the prior task completed or was interrupted.
 - The full test suite and live HAPI integration tests were not run in this
   recovery pass. The HAPI tests remain blocked by the unavailable service.
+
+---
+
+## Milestone 1 — AI–FastAPI Integration Audit — 2026-11-30
+
+- **AI–Backend Response Contract:** Verified `PatientMatchingState` (`ai/agent/state.py`) → `MatchResult` / `MatchingResponse` (`backend/app/schemas/matching.py`) in `backend/app/services/workflow_service.py` and `backend/app/api/v1/matching.py`. Raw `llm_response` is internal only and not exposed in `MatchingResponse`.
+- **Decision Handling & Human Review:** Verified `MATCH`, `NO_MATCH`, and `REVIEW` routing in `ai/agent/graph.py` (`route_decision`) and `backend/app/services/workflow_service.py`. `REVIEW` creates pending `ReviewRecord` entries; `NO_MATCH` preserves separate identities; idempotent review submission and rollback-on-error verified.
+- **Offline Test Evidence:**
+  - `pytest tests/test_matching_run.py tests/test_human_review_graph.py tests/test_reviews.py tests/test_e2e_workflow_integration.py -v`: **33 passed**.
+  - `pytest tests/test_ai_error_handling.py -v`: **8 passed** (empty/malformed JSON, HTTP 429, timeout, provider unavailable).
+- **Infrastructure Blockers (Live):** Live OpenRouter Nemotron LLM invocation and live PostgreSQL concurrency tests (`tests/test_reviews_pg_concurrency.py`) remain blocked in this environment (PostgreSQL offline at `localhost:5432`).
+
+---
+
+## Milestone 2 — AI Evaluation, Ground Truth & Performance Metrics — 2026-11-30
+
+- **Evaluation Module:** Implemented `calculate_clinical_evaluation_metrics` and `generate_evaluation_reports` in `ai/evaluation/metrics.py` with `TRUE_MATCH`, `TRUE_NON_MATCH`, and `AMBIGUOUS` ground-truth validation, binary confusion matrix (excluding `REVIEW`), Precision, Recall, Specificity, F1, FMR, FNMR, `REVIEW` routing breakdown, and confidence summaries.
+- **Test Evidence:** `pytest tests/test_evaluation_metrics.py -v` (**9 passed** in 0.19s — includes automatic decision coverage, selective error rate, confidence bounds `[0.0, 1.0]`, and deterministic mocked repeated-input consistency).
+- **Live LLM Evaluation:** Not run in this offline environment (OpenRouter Nemotron live evaluation remains separate from offline unit tests).
+
+- **Final 14-Case Dataset Evaluation (`BASELINE_DATASET_EXPECTATIONS`):** Generated `docs/evidence/milestone2_evaluation_report.json` and `docs/evidence/milestone2_evaluation_report.md` (`total_cases=14`, `TRUE_MATCH=2`, `TRUE_NON_MATCH=2`, `AMBIGUOUS=10`, `automatic_decided_cases=4`, `automatic_decision_coverage=0.2857`, `TP=2, TN=2, FP=0, FN=0`, `Precision=1.0, Recall=1.0, Specificity=1.0, F1=1.0, FMR=0.0, FNMR=0.0`, `REVIEW=10`).
+
+---
+
+## Milestone 3 — Backend Reliability, PostgreSQL Integrity & API Audit — 2026-11-30
+
+- **Alembic Migration Integrity (`VERIFIED`):** Single head `20261130_add_hospital_registry` (`alembic -c alembic.ini heads`), clean chain from `20261126_add_user_role` → `20261130_add_terminology_mappings` → `20261130_add_hospital_registry`.
+- **Offline / SQLite Regression Suites (`TESTED`, `VERIFIED`):** `pytest tests/test_matching_run.py tests/test_human_review_graph.py tests/test_reviews.py tests/test_rbac_roles.py tests/test_terminology_api.py tests/test_analytics_and_hospitals.py tests/test_fhir_observation.py tests/test_ai_error_handling.py tests/test_evaluation_metrics.py -q` → **63 passed** in 40.84s.
+- **PostgreSQL Persistence & Concurrency (`BLOCKED`):** PostgreSQL at `localhost:5432` is offline/unreachable in this environment (`tests/test_reviews_pg_concurrency.py`: 5 failed with `ConnectionTimeout`). Live `alembic upgrade head` and PostgreSQL concurrency tests remain blocked until PostgreSQL is running.
+
+- **Targeted Verification (2026-11-30):**
+  - **PostgreSQL Service Diagnosis (`BLOCKED`):** `Get-Service` is blocked by sandboxed Service Control Manager permissions (`InvalidOperationException`), and `localhost:5432` times out (`ConnectionTimeout`). Start PostgreSQL from an elevated Windows shell (`Start-Service postgresql*`) to run `alembic upgrade head` and `tests/test_reviews_pg_concurrency.py`.
+  - **Migration Ancestry (`VERIFIED`):** `alembic -c alembic.ini history` confirms `20261126_unique_review_match_result` → `20261126_add_user_role` → `20261130_add_terminology_mappings` → `20261130_add_hospital_registry (head)`.
+  - **Identity Safety (`VERIFIED`):** `auto_apply_match` defaults to `False` in `resolve_patient_identity` and is not exposed on `POST /api/v1/matching/run`.
+
+---
+
+## Milestone 4 — Frontend Workflow Integration & Browser QA — 2026-11-30
+
+- **PostgreSQL & Concurrency (`VERIFIED` on host):** `localhost:5432` reachable, `alembic upgrade head` at `20261130_add_hospital_registry`, `tests/test_reviews_pg_concurrency.py` **5 passed, 0 failed**.
+- **Frontend Route Inventory (`VERIFIED`):** 17 `page.tsx` routes in `frontend/app/` (20 static routes in `next build`).
+- **Browser-Level CDP QA (`BROWSER-VERIFIED`):** Connected directly to Chrome CDP (`127.0.0.1:9222`, Chrome 158.0.8127.88) against `http://localhost:3000` and `http://127.0.0.1:8000` across all 17 routes. `/login`, `/fhir/transformation`, and `/fhir/validation` rendered full UI; unauthenticated `(app)` routes displayed `Loading…` auth-gate state.
+- **HAPI FHIR (`BLOCKED`):** Live HAPI FHIR exchange remains blocked (`localhost:8080` offline).

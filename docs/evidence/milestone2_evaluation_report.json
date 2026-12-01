@@ -1,0 +1,80 @@
+{
+  "mode": "BASELINE_DATASET_EXPECTATIONS",
+  "total_cases": 14,
+  "automatic_decided_cases": 4,
+  "automatic_decision_coverage": 0.2857,
+  "selective_error_rate": 0.0,
+  "ground_truth_counts": {
+    "TRUE_NON_MATCH": 2,
+    "AMBIGUOUS": 10,
+    "TRUE_MATCH": 2
+  },
+  "prediction_counts": {
+    "REVIEW": 10,
+    "MATCH": 2,
+    "NO_MATCH": 2
+  },
+  "confusion_matrix": {
+    "tp": 2,
+    "tn": 2,
+    "fp": 0,
+    "fn": 0
+  },
+  "classification_metrics": {
+    "precision": 1.0,
+    "recall": 1.0,
+    "specificity": 1.0,
+    "f1_score": 1.0,
+    "binary_accuracy": 1.0
+  },
+  "safety_metrics": {
+    "false_match_rate": 0.0,
+    "false_non_match_rate": 0.0
+  },
+  "review_analysis": {
+    "total_review": 10,
+    "review_routing_rate": 0.7143,
+    "review_rate_ambiguous": 1.0,
+    "review_rate_true_match": 0.0,
+    "review_rate_true_non_match": 0.0,
+    "correct_auto_match": 2,
+    "correct_auto_no_match": 2,
+    "appropriate_review": 10,
+    "unnecessary_review": 0,
+    "unsafe_auto_match": 0,
+    "unsafe_auto_no_match": 0
+  },
+  "confidence_analysis": {
+    "overall": {
+      "count": 0,
+      "min": null,
+      "max": null,
+      "mean": null,
+      "median": null
+    },
+    "by_decision": {
+      "REVIEW": {
+        "count": 0,
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null
+      },
+      "MATCH": {
+        "count": 0,
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null
+      },
+      "NO_MATCH": {
+        "count": 0,
+        "min": null,
+        "max": null,
+        "mean": null,
+        "median": null
+      }
+    },
+    "high_confidence_incorrect_cases": []
+  }
+}

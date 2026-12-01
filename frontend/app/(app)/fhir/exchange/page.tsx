@@ -1,10 +1,13 @@
 "use client";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { Activity, ArrowRight, ExternalLink, FileCode2, RefreshCw, Server } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { EmptyState } from "@/components/ui/EmptyState";
+import { EmptyState, ErrorState } from "@/components/ui/EmptyState";
+import { LoadingSkeleton } from "@/components/ui/LoadingSkeleton";
 import { Modal } from "@/components/ui/Modal";
+import { StatCard } from "@/components/ui/StatCard";
 import { Status } from "@/components/ui/Status";
-import { isMock } from "@/lib/api";
+import { api, isMock, type DashboardSummary, type SystemHealth } from "@/lib/api";
 import { saveCsv } from "@/lib/download";
 import { useStore } from "@/lib/store";
 import { useWork } from "@/lib/work";
@@ -32,16 +35,183 @@ function DemoExchangePage() {
   );
 }
 
+const ENDPOINT_GROUPS = [
+  {
+    group: "Authentication & RBAC",
+    endpoints: [
+      { method: "POST", path: "/api/v1/auth/login", desc: "Authenticate user and issue JWT" },
+      { method: "GET", path: "/api/v1/auth/me", desc: "Retrieve current authenticated user & role" },
+    ],
+  },
+  {
+    group: "Data Ingestion & Patients",
+    endpoints: [
+      { method: "POST", path: "/api/v1/ingestion/", desc: "Ingest Hospital A CSV or Hospital B JSON" },
+      { method: "GET", path: "/api/v1/patients/", desc: "List unified Concord patients" },
+      { method: "GET", path: "/api/v1/patients/{id}", desc: "Retrieve masked/unmasked patient details" },
+    ],
+  },
+  {
+    group: "Identity Resolution & Review",
+    endpoints: [
+      { method: "POST", path: "/api/v1/matching/run", desc: "Run LangGraph cross-hospital identity matching" },
+      { method: "GET", path: "/api/v1/reviews/pending", desc: "List pending human-review cases" },
+      { method: "POST", path: "/api/v1/reviews/{id}/decision", desc: "Submit MATCH or NO_MATCH decision" },
+    ],
+  },
+  {
+    group: "FHIR R4 & HAPI Exchange",
+    endpoints: [
+      { method: "POST", path: "/api/v1/fhir/convert-patient/{id}", desc: "Convert, validate, and submit to HAPI FHIR" },
+      { method: "GET", path: "/api/v1/hospitals/", desc: "List connected hospital nodes" },
+      { method: "GET", path: "/api/v1/health/system", desc: "Live backend, PostgreSQL, and HAPI health" },
+    ],
+  },
+] as const;
+
 function LiveExchangePage() {
-  return <>
-    <PageHeader title="FHIR Exchange" description="HAPI submission responses from the existing Concord conversion workflow." />
-    <section className="panel p-5">
-      <h2 className="font-semibold">No exchange-history endpoint</h2>
-      <p className="mt-2 text-sm text-mute">The backend can submit FHIR resources to HAPI during conversion, but it does not expose an exchange-history or resource-retrieval endpoint. This page does not display demo exchanges in live mode.</p>
-      <p className="mt-2 text-sm text-mute">To intentionally submit resources and view the immediate HAPI responses, use the Transformation page. Successful submission responses do not independently verify later retrieval or persistence.</p>
-      <Link className="btn btn-primary mt-4 inline-block" href="/fhir/transformation">Open Transformation</Link>
-    </section>
-  </>;
+  const { user } = useStore();
+  const canViewHealth =
+    !!user?.role && ["Administrator", "Interoperability Operator", "Auditor"].includes(user.role);
+
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [health, setHealth] = useState<SystemHealth | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [dash, sys] = await Promise.all([
+        api.getDashboardSummary(),
+        canViewHealth ? api.getSystemHealth().catch(() => null) : Promise.resolve(null),
+      ]);
+      setSummary(dash);
+      setHealth(sys);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to load API exchange status.");
+    } finally {
+      setLoading(false);
+    }
+  }, [canViewHealth]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const fhirStatus = summary?.fhir.status ?? "unavailable";
+  const fhirTone = fhirStatus === "connected" ? "ok" : fhirStatus === "partial" ? "warn" : "err";
+  const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "") || "http://127.0.0.1:8000";
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="FHIR & API Exchange"
+        description="Live FastAPI service connectivity, HAPI FHIR R4 exchange status, and available API endpoints."
+      >
+        <a
+          href={`${apiBase}/docs`}
+          target="_blank"
+          rel="noreferrer"
+          className="btn"
+        >
+          <span>Swagger / OpenAPI</span>
+          <ExternalLink aria-hidden className="h-3.5 w-3.5" />
+        </a>
+        <button type="button" className="btn" disabled={loading} onClick={() => void load()}>
+          <RefreshCw aria-hidden className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+          <span>{loading ? "Refreshing…" : "Refresh"}</span>
+        </button>
+      </PageHeader>
+
+      {error && (
+        <section className="panel">
+          <ErrorState message={error} onRetry={() => void load()} />
+        </section>
+      )}
+
+      {loading && !summary ? (
+        <section className="panel p-4">
+          <LoadingSkeleton rows={4} />
+        </section>
+      ) : (
+        <>
+          {/* 1. API Connectivity & Service Status */}
+          <section aria-label="API connectivity" className="grid gap-4 sm:grid-cols-3">
+            <StatCard
+              label="HAPI FHIR R4"
+              value={fhirStatus.toUpperCase()}
+              description={summary?.fhir.server ?? "HAPI FHIR R4 server"}
+              trend={fhirStatus === "connected" ? "Connected" : "Check HAPI"}
+              trendTone={fhirTone}
+              icon={Activity}
+            />
+            <StatCard
+              label="HAPI Resources"
+              value={summary ? summary.fhir.total_resources : "—"}
+              description="Live resources in HAPI FHIR R4"
+              icon={FileCode2}
+            />
+            <StatCard
+              label="System Health"
+              value={
+                canViewHealth
+                  ? (health?.overall_status ?? "unavailable").toUpperCase()
+                  : "RBAC Restricted"
+              }
+              description={
+                canViewHealth
+                  ? `FastAPI: ${health?.services.backend ?? "—"} · DB: ${health?.services.database ?? "—"}`
+                  : "Detailed health restricted to Ops/Admin/Auditor"
+              }
+              icon={Server}
+            />
+          </section>
+
+          {/* 2. Execute FHIR Exchange */}
+          <section className="panel flex flex-wrap items-center justify-between gap-4 p-5">
+            <div>
+              <h2 className="text-sm font-semibold text-ink">Execute Patient-to-FHIR Exchange</h2>
+              <p className="mt-1 text-xs text-mute">
+                Use the Transformation workflow to convert a Concord patient into FHIR R4 resources, validate them, and submit to HAPI FHIR.
+              </p>
+            </div>
+            <Link className="btn btn-primary" href="/fhir/transformation">
+              <span>Open FHIR Transformation</span>
+              <ArrowRight aria-hidden className="h-4 w-4" />
+            </Link>
+          </section>
+
+          {/* 3. Available API Endpoints */}
+          <section className="grid gap-4 lg:grid-cols-2">
+            {ENDPOINT_GROUPS.map((g) => (
+              <div key={g.group} className="panel overflow-hidden">
+                <div className="border-b border-line bg-canvas/40 px-5 py-3">
+                  <h2 className="text-sm font-semibold text-ink">{g.group}</h2>
+                </div>
+                <ul className="divide-y divide-line">
+                  {g.endpoints.map((ep) => (
+                    <li key={ep.path} className="flex items-start justify-between gap-3 px-5 py-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <Status tone={ep.method === "GET" ? "info" : "ok"}>{ep.method}</Status>
+                          <code className="truncate font-mono text-xs font-semibold text-ink">
+                            {ep.path}
+                          </code>
+                        </div>
+                        <p className="mt-1 text-xs text-mute">{ep.desc}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </section>
+        </>
+      )}
+    </div>
+  );
 }
 
 export default function ExchangePage() {

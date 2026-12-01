@@ -2,8 +2,16 @@ import os
 
 import pytest
 import requests
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.compiler import compiles
 
 from fhir.hapi_client import HAPI_FHIR_BASE_URL
+
+
+@compiles(JSONB, "sqlite")
+def _compile_jsonb_sqlite(element, compiler, **kw):
+    """Test-only SQLite compatibility for PostgreSQL JSONB columns."""
+    return "JSON"
 
 os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///:memory:")
 os.environ.setdefault(
