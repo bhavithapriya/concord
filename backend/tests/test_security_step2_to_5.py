@@ -105,10 +105,15 @@ client = TestClient(app)
 
 @pytest.fixture(autouse=True)
 def scoped_db_override():
-    """Ensure get_db override is active only during this test module."""
+    """Ensure get_db override and audit SessionLocal are active only during this test module."""
+    import app.core.audit as _audit_mod
+
     prev = app.dependency_overrides.get(get_db)
+    prev_audit_session = _audit_mod.SessionLocal
     app.dependency_overrides[get_db] = override_get_db
+    _audit_mod.SessionLocal = TestingSessionLocal
     yield
+    _audit_mod.SessionLocal = prev_audit_session
     if prev is not None:
         app.dependency_overrides[get_db] = prev
     else:
@@ -171,12 +176,12 @@ def reviewer_user(db_session):
 
 @pytest.fixture
 def admin_token(admin_user):
-    return create_access_token(data={"sub": admin_user.id})
+    return create_access_token(data={"sub": str(admin_user.id), "tv": admin_user.token_version})
 
 
 @pytest.fixture
 def reviewer_token(reviewer_user):
-    return create_access_token(data={"sub": reviewer_user.id})
+    return create_access_token(data={"sub": str(reviewer_user.id), "tv": reviewer_user.token_version})
 
 
 @pytest.fixture
@@ -1057,19 +1062,25 @@ def test_audit_hash_chain_and_verification(admin_token):
             f"expected {prev['record_hash']}, got {curr['previous_hash']}"
         )
 
-    # 4. Verify tamper detection: mutate a record hash directly in the in-memory log
-    # NOTE: Do NOT hold _LOCK while calling verify_audit_integrity() — it also
-    # acquires _LOCK internally and threading.Lock is not reentrant (deadlock).
-    log = _audit_module._AUDIT_LOG
-    if len(log) >= 1:
-        original_hash = log[0]["record_hash"]
-        log[0]["record_hash"] = "0" * 63 + "f"  # corrupt hash
+    # 4. Verify tamper detection: mutate a record hash directly in the database
+    from app.models.audit import AuditEvent
+
+    db = TestingSessionLocal()
+    try:
+        first_event = db.query(AuditEvent).order_by(AuditEvent.id.asc()).first()
+        assert first_event is not None
+        original_hash = first_event.record_hash
+        first_event.record_hash = "0" * 63 + "f"  # corrupt hash
+        db.commit()
         try:
             verified, _, err = verify_audit_integrity()
             assert verified is False
             assert err is not None
         finally:
-            log[0]["record_hash"] = original_hash  # restore
+            first_event.record_hash = original_hash  # restore
+            db.commit()
+    finally:
+        db.close()
 
     # 5. Restored integrity
     verified_again, _, _ = verify_audit_integrity()

@@ -154,12 +154,12 @@ def user_reviewer_2(db_session):
 
 @pytest.fixture
 def token_user_1(user_reviewer_1):
-    return create_access_token(data={"sub": user_reviewer_1.id})
+    return create_access_token(data={"sub": str(user_reviewer_1.id), "tv": user_reviewer_1.token_version})
 
 
 @pytest.fixture
 def token_user_2(user_reviewer_2):
-    return create_access_token(data={"sub": user_reviewer_2.id})
+    return create_access_token(data={"sub": str(user_reviewer_2.id), "tv": user_reviewer_2.token_version})
 
 
 @pytest.fixture

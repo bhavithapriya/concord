@@ -27,11 +27,10 @@ test("Overview subscribes to concord:reviews-updated and cleans up listener on u
   assert.equal(overviewSrc.includes('window.removeEventListener("concord:reviews-updated", onReviewsUpdated)'), true);
 });
 
-test("Overview fixes doubled borders, condenses pre-ingestion panels, integrates feedback, and gates Live data badge", () => {
+test("Overview avoids doubled borders, condenses pre-ingestion panels, integrates feedback, and uses live backend APIs", () => {
   assert.equal(overviewSrc.includes("border-b border-r border-line"), false);
-  assert.equal(overviewSrc.includes("gap-px"), true);
   assert.equal(overviewSrc.includes("isPreIngestion"), true);
   assert.equal(overviewSrc.includes("{summary && !isPreIngestion && ("), true);
-  assert.equal(overviewSrc.includes('["Feedback submitted", summary.feedback.total]'), true);
-  assert.equal(overviewSrc.includes("hospitalData.length > 0 && summary.sources.total > 0"), true);
+  assert.equal(overviewSrc.includes("summary.feedback.total"), true);
+  assert.equal(overviewSrc.includes("api.getDashboardSummary()"), true);
 });

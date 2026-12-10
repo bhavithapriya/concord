@@ -41,10 +41,10 @@ Do not invent missing information.
 def test_openrouter_request_payload_offline():
     """Offline unit test: verify OpenRouter completion payload construction."""
     payload = {
-        "model": "inclusionai/ling-3.0-flash-sante:free",
+        "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
         "messages": [{"role": "user", "content": PROMPT_CONTENT.strip()}],
     }
-    assert payload["model"] == "inclusionai/ling-3.0-flash-sante:free"
+    assert payload["model"] == "nvidia/nemotron-3-ultra-550b-a55b:free"
     assert "Arjun Menon" in payload["messages"][0]["content"]
     assert "Decision: MATCH / REVIEW / NO_MATCH" in payload["messages"][0]["content"]
 
@@ -63,7 +63,7 @@ def test_openrouter_api_connectivity():
             "Content-Type": "application/json",
         },
         json={
-            "model": "inclusionai/ling-3.0-flash-sante:free",
+            "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
             "messages": [{"role": "user", "content": PROMPT_CONTENT}],
         },
         timeout=30,
@@ -88,7 +88,7 @@ if __name__ == "__main__":
                 "Content-Type": "application/json",
             },
             json={
-                "model": "inclusionai/ling-3.0-flash-sante:free",
+                "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
                 "messages": [{"role": "user", "content": PROMPT_CONTENT}],
             },
         )

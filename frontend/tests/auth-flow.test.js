@@ -8,9 +8,10 @@ const appLayoutSrc = fs.readFileSync(path.join(__dirname, "..", "app", "(app)", 
 const loginPageSrc = fs.readFileSync(path.join(__dirname, "..", "app", "login", "page.tsx"), "utf8");
 const storeSrc = fs.readFileSync(path.join(__dirname, "..", "lib", "store.tsx"), "utf8");
 
-test("Root / route redirects to /login instead of /overview", () => {
-  assert.match(rootPageSrc, /redirect\(["']\/login["']\)/);
-  assert.equal(rootPageSrc.includes("/overview"), false);
+test("Root / route renders the Landing Page with /login entry and does not auto-redirect to /overview", () => {
+  assert.match(rootPageSrc, /export default function LandingPage/);
+  assert.match(rootPageSrc, /href=["']\/login["']/);
+  assert.doesNotMatch(rootPageSrc, /redirect\(["']\/overview["']\)/);
 });
 
 test("Protected (app) layout blocks unauthenticated access and redirects to /login", () => {
@@ -19,7 +20,7 @@ test("Protected (app) layout blocks unauthenticated access and redirects to /log
 });
 
 test("Login page redirects already-authenticated users to /overview", () => {
-  assert.match(loginPageSrc, /if\s*\(authReady && user\)\s*router\.replace\(["']\/overview["']\)/);
+  assert.match(loginPageSrc, /if\s*\(authReady && user\)\s*\{?\s*router\.replace\(["']\/overview["']\)/);
 });
 
 test("Auth store validates saved tokens via getCurrentUser, blocks inactive users, and clears invalid tokens", () => {

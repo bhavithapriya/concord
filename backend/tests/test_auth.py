@@ -5,8 +5,14 @@ from datetime import timedelta
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.pool import StaticPool
 from sqlalchemy.orm import sessionmaker
+
+@compiles(JSONB, "sqlite")
+def _compile_jsonb_sqlite(element, compiler, **kw):
+    return "JSON"
 
 # Ensure the project root is on PYTHONPATH
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
@@ -43,8 +49,8 @@ def override_get_db():
 
 app.dependency_overrides[get_db] = override_get_db
 
-# Create tables
-User.__table__.create(bind=engine, checkfirst=True)
+# Create all tables (including audit_events)
+Base.metadata.create_all(bind=engine)
 
 client = TestClient(app)
 
@@ -135,7 +141,7 @@ def test_login_rejects_unknown_email():
 
 def test_expired_jwt_is_rejected(test_user):
     token = create_access_token(
-        data={"sub": test_user.id},
+        data={"sub": str(test_user.id), "tv": test_user.token_version},
         expires_delta=timedelta(seconds=-1),
     )
     response = client.get(
@@ -171,7 +177,7 @@ def test_password_hash_is_never_exposed(test_user):
 
 
 def test_authenticated_user_can_access_protected_route(test_user):
-    token = create_access_token(data={"sub": test_user.id})
+    token = create_access_token(data={"sub": str(test_user.id), "tv": test_user.token_version})
 
     response = client.get(
         "/api/v1/auth/me",

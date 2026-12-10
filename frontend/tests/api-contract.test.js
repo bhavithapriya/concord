@@ -13,6 +13,7 @@ function loadApi(baseUrl, responses) {
   }).outputText;
   const requests = [];
   const storedValues = new Map();
+  const localStoredValues = new Map();
   const events = [];
   const module = { exports: {} };
   const mockData = { CASES: [], PATIENTS: [], SESSIONS: [], SYSTEM: [] };
@@ -24,8 +25,14 @@ function loadApi(baseUrl, responses) {
     FormData,
     URLSearchParams,
     Event,
+    atob,
     window: {
       localStorage: {
+        getItem: (key) => localStoredValues.get(key) ?? null,
+        setItem: (key, value) => localStoredValues.set(key, value),
+        removeItem: (key) => localStoredValues.delete(key),
+      },
+      sessionStorage: {
         getItem: (key) => storedValues.get(key) ?? null,
         setItem: (key, value) => storedValues.set(key, value),
         removeItem: (key) => storedValues.delete(key),
@@ -53,9 +60,18 @@ const jsonResponse = (body, status = 200) => ({
   json: async () => body,
 });
 
+function makeTestJwt(expOffsetSeconds = 3600) {
+  const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
+  const payload = Buffer.from(
+    JSON.stringify({ sub: "user-1", exp: Math.floor(Date.now() / 1000) + expOffsetSeconds })
+  ).toString("base64url");
+  return `${header}.${payload}.test-signature`;
+}
+
 test("login stores the newly issued token and authenticated requests send it as a bearer token", async () => {
+  const validJwt = makeTestJwt(3600);
   const { login, api, requests, storedValues } = loadApi("http://concord.test", [
-    jsonResponse({ access_token: "fresh-token", token_type: "bearer" }),
+    jsonResponse({ access_token: validJwt, token_type: "bearer" }),
     jsonResponse({ id: "user-1", email: "admin@example.org", is_active: true, is_admin: true }),
     jsonResponse({ items: [], limit: 50, offset: 0 }),
   ]);
@@ -63,10 +79,10 @@ test("login stores the newly issued token and authenticated requests send it as 
   await login("admin@example.org", "password");
   await api.getPendingReviews();
 
-  assert.equal(storedValues.get("concord_access_token"), "fresh-token");
+  assert.equal(storedValues.get("concord_access_token"), validJwt);
   assert.equal(requests[0].init.headers.get("authorization"), null);
-  assert.equal(requests[1].init.headers.get("authorization"), "Bearer fresh-token");
-  assert.equal(requests[2].init.headers.get("authorization"), "Bearer fresh-token");
+  assert.equal(requests[1].init.headers.get("authorization"), `Bearer ${validJwt}`);
+  assert.equal(requests[2].init.headers.get("authorization"), `Bearer ${validJwt}`);
 });
 
 test("a 401 clears the saved token and notifies the authentication state", async () => {
