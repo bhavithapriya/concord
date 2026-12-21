@@ -14,11 +14,8 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
+/lib/
 !frontend/lib/
-frontend/lib/*
-!frontend/lib/ingest.ts
-!frontend/lib/work.tsx
 lib64/
 parts/
 sdist/
@@ -220,3 +217,13 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Concord frontend, TypeScript, HAPI build, local env, and IDE artifacts
+*.tsbuildinfo
+frontend/node_modules/
+frontend/.next/
+frontend/.env*.local
+.env*.local
+fhir/hapi-fhir-server/target/
+.vscode/
+.idea/

@@ -1,150 +1,248 @@
-# Concord
+# CONCORD — Healthcare Interoperability & Patient Identity Platform
 
-Concord is a synthetic-data healthcare integration project with patient identity
-resolution, normalized clinical records, a FastAPI backend, and FHIR R4
-transformers. The datasets in `data/synthetic/` are synthetic; do not use this
-development setup with real patient information.
+## 1. Project Overview
+**CONCORD** is a privacy-preserving healthcare interoperability and patient identity resolution platform built with **Next.js 14**, **FastAPI**, **PostgreSQL**, **LangGraph**, **OpenRouter**, and **HL7 FHIR R4 (HAPI FHIR)**. It enables healthcare organizations to ingest heterogeneous hospital patient datasets, resolve cross-hospital patient identities with human-in-the-loop oversight, transform clinical records to FHIR R4, and maintain a tamper-evident audit trail.
 
-## Requirements
+> **Synthetic Data Notice:** All datasets in `data/synthetic/` are synthetic. Do not use this development setup with real protected health information (PHI) or production clinical data.
 
-- Python 3.11 or newer
-- Docker Desktop with Docker Compose v2.20 or newer (for PostgreSQL and HAPI FHIR)
-- Node.js 20 or newer (optional, for the frontend)
+---
 
-Python dependencies are listed in `requirements.txt`. Frontend dependencies and
-versions are defined in `frontend/package-lock.json`.
+## 2. Problem Statement
+Hospitals store patient records in incompatible schemas and local identifiers (for example, encounter-level CSV exports vs. flat JSON patient records) without a shared universal patient ID. Naive automated merging risks **false-positive merges** (corrupting clinical histories), while missed links cause **fragmented care**.
 
-## Install
+---
 
-From the repository root in PowerShell:
+## 3. Objectives
+- Ingest and normalize multi-hospital datasets (Hospital A CSV, Hospital B JSON) into a unified `CommonPatient` schema in PostgreSQL.
+- Perform cross-hospital identity resolution using a **LangGraph** workflow (`NemotronLLM` via OpenRouter) paired with deterministic clinical safety rules.
+- Route uncertain matches (`REVIEW`) to a **Human Review Queue** rather than auto-merging records.
+- Transform resolved patients and 7 clinical resource types into **HL7 FHIR R4** transaction Bundles and exchange them with **HAPI FHIR**.
+- Enforce **Argon2id** password hashing, **JWT** authentication, **4-role RBAC**, default **PII masking** with justified temporary reveals, and **SHA-256 hash-chained audit logging**.
 
+---
+
+## 4. System Architecture
+```
++-------------------------------------------------------------------+
+|                Next.js 14 Frontend (Port 3000)                    |
+|   App Router | TypeScript | Tailwind CSS | sessionStorage JWT     |
++---------------------------------+---------------------------------+
+                                  | REST JSON + Bearer JWT
+                                  v
++-------------------------------------------------------------------+
+|                 FastAPI Backend (Port 8000)                       |
+|  /api/v1/* | Pydantic Validation | Argon2id + JWT | 4-Role RBAC   |
++-------+-------------------------+-------------------------+-------+
+        |                         |                         |
+        v                         v                         v
++---------------+     +-----------------------+    +----------------+
+| PostgreSQL 16 |     | LangGraph AI Workflow |    | HAPI FHIR R4   |
+| SQLAlchemy +  |     | ai/agent/graph.py     |    | Port 8080      |
+| Alembic       |     | 5 Nodes -> OpenRouter |    | /fhir/metadata |
++---------------+     +-----------------------+    +----------------+
+```
+
+---
+
+## 5. Main Features
+- **Landing & Auth (`/`, `/login`):** Split-screen login backed by FastAPI OAuth2 + Argon2id + database-authoritative roles.
+- **Overview & Analytics (`/overview`, `/analytics`):** Live PostgreSQL KPIs, hospital connectivity cards, matching distributions, and FHIR resource counts.
+- **Data Ingestion (`/ingestion`):** Encounter-level Hospital A CSV grouping (`Patient_ID`, `(Patient_ID, Encounter_ID)`) and Hospital B JSON ingestion with idempotent duplicate skipping and `HospitalRegistry` sync timestamps.
+- **Terminology Mapping (`/terminology`):** Local-to-standard mapping (`SNOMED CT`, `LOINC`, `ICD-10`, `RxNorm`, `UCUM`), unmapped code discovery, validation, and mapping history.
+- **Patients & PII Masking (`/patients`):** Searchable/paginated patient directory with default PII masking and audited, time-limited reveal grants.
+- **Identity Resolution & Review Queue (`/resolution`, `/review`):** LangGraph cross-hospital matching (`MATCH`, `NO_MATCH`, `REVIEW`) with confidence scores, field evidence, human approve/reject workflow, and reviewer feedback.
+- **FHIR R4 & API Exchange (`/fhir/transformation`, `/fhir/validation`, `/fhir/exchange`):** Conversion of resolved patients into 7 FHIR R4 resources (`Patient`, `Encounter`, `Condition`, `MedicationRequest`, `Observation`, `Procedure`, `AllergyIntolerance`), Bundle validation, and atomic HAPI FHIR transaction submission.
+- **Hospitals, Audit, Security & Settings (`/hospitals`, `/audit`, `/security`, `/settings`, `/documentation`, `/about`):** Hospital registry management, SHA-256 hash-chained audit explorer + integrity verification, admin user management, and matching thresholds.
+
+---
+
+## 6. Technology Stack
+- **Frontend:** Next.js `14.2.15`, React `18.3.1`, TypeScript `5.6.3`, Tailwind CSS `3.4.14`, Lucide React
+- **Backend:** FastAPI, SQLAlchemy `2.x`, Alembic, Pydantic `2.x`, Uvicorn
+- **Database:** PostgreSQL `16.4` (`psycopg` v3)
+- **AI / Orchestration:** LangGraph (`StateGraph`), OpenRouter API (`nvidia/nemotron-3-ultra-550b-a55b:free`)
+- **Healthcare Standards:** HL7 FHIR R4, HAPI FHIR (`hapiproject/hapi:v8.12.0-2`)
+- **Security:** Argon2id (`argon2-cffi`), PyJWT (`HS256` with `sub` + `token_version`), Content Security Policy (`next.config.mjs`)
+
+---
+
+## 7. Repository Structure
+```
+concord/
+├── ai/                     # LangGraph workflow, nodes, OpenRouter LLM clients, evaluation
+├── backend/
+│   ├── alembic/            # Database schema migrations
+│   ├── app/
+│   │   ├── api/v1/         # FastAPI routers (auth, patients, matching, reviews, fhir, etc.)
+│   │   ├── core/           # Database, security/RBAC, masking, reveal, hash-chained audit
+│   │   ├── models/         # SQLAlchemy ORM models
+│   │   ├── schemas/        # Pydantic request/response schemas
+│   │   └── services/       # Business logic (ingestion, matching, FHIR, dashboard)
+│   └── tests/              # Isolated SQLite security/auth/masking tests
+├── data/
+│   ├── synthetic/          # Synthetic Hospital A CSV, Hospital B JSON, edge-case & demo datasets
+│   ├── terminology/        # ICD-10, LOINC, RxNorm, SNOMED CT, UCUM reference CSVs
+│   ├── ground_truth/       # Ground-truth evaluation pairs
+│   └── scripts/            # Dataset generation, normalization, and validation scripts
+├── docs/                   # Architecture and module documentation
+├── fhir/                   # FHIR R4 resource transformers, Bundle validator, HAPI client
+├── frontend/
+│   ├── app/                # Next.js App Router pages
+│   ├── components/         # Shared UI and layout components
+│   ├── lib/                # API client, RBAC, store, masking, ingestion pre-validation
+│   └── tests/              # Frontend unit, contract, RBAC, and smoke tests
+├── scripts/                # Admin creation, RBAC user seeding, and demo queue utilities
+├── tests/                  # Pytest unit, API, PostgreSQL, HAPI FHIR, and live LLM tests
+├── compose.yaml            # PostgreSQL 16.4 and HAPI FHIR Docker Compose services
+├── requirements.txt        # Python dependencies
+└── .env.example            # Sanitized environment configuration template
+```
+
+---
+
+## 8. Installation Requirements
+- **Python:** `3.10+` (tested with Python `3.11` / `3.14` venv)
+- **Node.js:** `20+` and `npm`
+- **Docker Desktop:** with Docker Compose v2.20+ (for PostgreSQL and HAPI FHIR)
+
+Install Python and Node dependencies from the repository root:
 ```powershell
-py -3.11 -m venv .venv
+python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
+npm --prefix frontend install
 ```
 
-## Database and HAPI FHIR
+---
 
-The Compose file starts PostgreSQL for Concord and a pinned HAPI FHIR R4 server.
-HAPI's development configuration uses its default local storage. The published
-HAPI image is bound to localhost and is intended for integration testing only;
-it has no production security configuration.
+## 9. Environment Configuration
+1. Copy `.env.example` to `.env` at the repository root and configure:
+   - `DATABASE_URL` (PostgreSQL connection string)
+   - `JWT_SECRET_KEY` (at least 32 characters)
+   - `OPENROUTER_API_KEY` (required for live LangGraph LLM reasoning)
+   - `HAPI_FHIR_BASE_URL` (default `http://localhost:8080/fhir`)
+2. Copy `frontend/.env.example` to `frontend/.env.local` and set:
+   ```env
+   NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000
+   ```
+   *(When `NEXT_PUBLIC_API_BASE_URL` is unset, the frontend runs in synthetic mock mode.)*
 
+---
+
+## 10. Database Setup
+Start PostgreSQL and apply all Alembic migrations:
 ```powershell
-$dbPassword = [guid]::NewGuid().ToString("N")
-$env:POSTGRES_PASSWORD = $dbPassword
-docker compose up -d --wait postgres hapi
-$env:DATABASE_URL = "postgresql+psycopg://concord:$dbPassword@localhost:5432/concord"
-$env:HAPI_FHIR_BASE_URL = "http://localhost:8080/fhir"
+docker compose up -d --wait postgres
+.\.venv\Scripts\python.exe -m alembic upgrade head
 ```
-
-Wait for HAPI to finish starting before running integration tests:
-
+Create an initial Administrator account (prompts securely for email and password):
 ```powershell
-$hapiReady = $false
-for ($attempt = 0; $attempt -lt 60 -and -not $hapiReady; $attempt++) {
-    try {
-        Invoke-RestMethod "$env:HAPI_FHIR_BASE_URL/metadata" -TimeoutSec 2 | Out-Null
-        $hapiReady = $true
-    } catch {
-        Start-Sleep -Seconds 2
-    }
-}
-if (-not $hapiReady) { throw "HAPI FHIR did not become ready" }
+.\.venv\Scripts\python.exe scripts/create_admin.py
 ```
 
-Run the database migrations:
+---
 
+## 11. HAPI FHIR Setup
+Start the local HAPI FHIR R4 container via Docker Compose:
 ```powershell
-alembic upgrade head
+docker compose up -d --wait hapi
 ```
-
-Configure the required signing key and create an administrator account:
-
+Verify HAPI FHIR is ready:
 ```powershell
-$env:JWT_SECRET_KEY = python -c "import secrets; print(secrets.token_urlsafe(32))"
-python scripts/create_admin.py
+Invoke-RestMethod "http://localhost:8080/fhir/metadata" -TimeoutSec 5 | Out-Null
 ```
 
-Keep the generated key in the current PowerShell session or a protected
-secrets store; do not commit it. The admin script prompts for the account
-email and password.
+---
 
-To stop the services:
-
+## 12. Backend Execution
+From the repository root (with `.venv` activated or explicit venv path):
 ```powershell
-docker compose down
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --reload
 ```
+FastAPI interactive Swagger docs are available at `http://127.0.0.1:8000/docs`.
 
-To also delete the local PostgreSQL data volume, use `docker compose down -v`.
-The generated PostgreSQL password is kept in the current PowerShell session.
-Use a secure password and a protected secrets store for any shared environment.
+---
 
-## Run the API
-
-With `DATABASE_URL` set and migrations applied:
-
+## 13. Frontend Execution
 ```powershell
-Set-Location backend
-uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+npm --prefix frontend run dev
 ```
+Open `http://localhost:3000` in your browser.
 
-The API health route is `/api/v1/health`; interactive API documentation is at
-`/docs`.
+---
 
-## Data ingestion and tests
+## 14. AI Workflow Explanation
+Concord's LangGraph pipeline (`ai/agent/graph.py`) executes 5 nodes over `PatientMatchingState`:
+1. **`identity_resolution_node`**: Normalizes 9 demographic fields (`first_name`, `last_name`, `middle_name`, `date_of_birth`, `gender`, `phone`, `email`, `address`, `postal_code`) and produces field-level match/conflict/unknown comparisons.
+2. **`evidence_node`**: Converts comparisons into structured evidence statements.
+3. **`ai_agent_node`**: Calls `NemotronLLM` (`nvidia/nemotron-3-ultra-550b-a55b:free` via OpenRouter) to generate `Decision`, `Confidence`, and `Reason` (safely falling back to `REVIEW` if unavailable or malformed).
+4. **`decision_node`**: Applies deterministic clinical safety guardrails — `MATCH` requires exact `first_name`, `last_name`, `date_of_birth`, `phone` or `email`, and **zero** conflicting fields; `NO_MATCH` requires conflicting names and DOB; all other cases route to `REVIEW`.
+5. **`human_review_node`**: Marks `REVIEW` cases as `PENDING` for human decision in `/review`.
 
-The authenticated upload API accepts Hospital A CSV and Hospital B JSON files.
-See [docs/data-ingestion.md](docs/data-ingestion.md) for request formats and
-validation behavior. Source system and source patient IDs are mapped
-idempotently, and clinical data is persisted alongside those mappings.
+---
 
-Missing Hospital A birth dates are preserved as unknown, not replaced with
-invented values.
-
-To compare records, submit their source record IDs to `POST
-/api/v1/matching/run`. Matching is protected by authentication and produces a
-candidate only. Submit the human decision to
-`POST /api/v1/reviews/{match_result_id}/decision`. Only an approved `MATCH`
-links the source records to the first source's Concord patient and moves the
-other source's clinical records to that canonical patient. `NO_MATCH` keeps
-their identities separate.
-
-Run the offline unit and integration workflow tests:
-
+## 15. Testing Instructions
+### Frontend Checks
 ```powershell
-python -m pytest tests -q
+npm --prefix frontend run typecheck
+node --test frontend/tests/*.test.js
+npm --prefix frontend run build
 ```
 
-The `test_hapi_*` tests are marked as integration tests. They skip with a clear
-reason when HAPI is unavailable, so offline tests do not depend on Docker. To
-require a live HAPI server and fail instead of skipping:
-
+### Backend & Integration Checks
 ```powershell
-$env:HAPI_REQUIRED = "1"
-python -m pytest tests -m integration -q
+# Core unit & API suite (SQLite in-memory)
+.\.venv\Scripts\python.exe -m pytest tests/ --ignore=tests/test_audit_pg.py --ignore=tests/test_reviews_pg_concurrency.py -m "not pg_integration and not integration and not live_llm" -q
+
+# Isolated security/auth/masking suite
+.\.venv\Scripts\python.exe -m pytest backend/tests/ -q
+
+# PostgreSQL + HAPI FHIR integration (requires .env, PostgreSQL, and HAPI)
+$env:HAPI_REQUIRED="1"; .\.venv\Scripts\python.exe -m pytest tests/ -m "pg_integration or integration" -q
+.\.venv\Scripts\python.exe -m pytest tests/test_audit_pg.py tests/test_reviews_pg_concurrency.py -q
 ```
 
-Set `HAPI_FHIR_BASE_URL` when HAPI runs at a different address, for example
-`http://localhost:8080/fhir`.
+---
 
-Hospital A (CSV) and Hospital B (JSON) synthetic datasets can be normalized and
-validated through the service functions exercised by `tests/test_data_ingestion.py`
-and `tests/test_vital_sign_persistence.py`.
-
-## Frontend (optional)
-
+## 16. Synthetic Demo Instructions (Human Review Queue)
+To populate isolated `DEMO_REV_` pairs through the real ingestion and LangGraph pipeline without altering existing records or `audit_events`:
 ```powershell
-Set-Location frontend
-npm ci
-npm run dev
+.\.venv\Scripts\python.exe scripts/demo_review_queue.py status
+.\.venv\Scripts\python.exe scripts/demo_review_queue.py seed
+```
+To safely remove only `DEMO_REV_` demo records while preserving pre-existing data and `audit_events`:
+```powershell
+.\.venv\Scripts\python.exe scripts/demo_review_queue.py reset
 ```
 
-## Environment and secrets
+---
 
-The application reads `DATABASE_URL`, `JWT_SECRET_KEY`, and optional LLM
-provider keys from the process environment or a local `.env` file. Never commit
-`.env` files, API keys, signing keys, or real patient data. Offline integration
-tests use a test-only signing key and do not require provider keys.
+## 17. Security and Privacy Considerations
+- **4-Role RBAC:** `Administrator`, `Clinical Reviewer`, `Interoperability Operator`, and `Auditor` enforced on FastAPI endpoints (`require_roles`).
+- **Credentials & Sessions:** Argon2id password hashing; HS256 JWTs embedding `sub` and `token_version` (`tv`), stored in `sessionStorage` with `401` auto-clear.
+- **PII Masking & Reveal:** Demographics masked by default; temporary reveals require justification and are logged.
+- **Audit Trail:** PostgreSQL `audit_events` with SHA-256 hash chaining, transaction-scoped PostgreSQL advisory locks (`pg_advisory_xact_lock`), and secret redaction.
+
+---
+
+## 18. Current Limitations
+- Hospital-level multi-tenant data isolation is not implemented.
+- Application-level API rate limiting is not implemented.
+- Database-level audit immutability triggers are not enforced (tampering is detected via hash-chain verification).
+- Standalone `ai/llm/ling.py` and `ai/llm/qwen.py` adapters reference retired `:free` OpenRouter slugs (not used by the active `NemotronLLM` workflow).
+- Security Center multi-session listing/revocation is mock-mode only; live mode uses stateless JWTs with `token_version`.
+- Concord is an academic/development platform and is not production-certified.
+
+---
+
+## 19. Future Scope
+- Multi-tenant hospital data isolation and row-level security.
+- Database triggers/permissions enforcing strict `INSERT`-only `audit_events`.
+- Standalone FHIR validation preview endpoint and automated terminology suggestion agents.
+- Application-level rate limiting and full Playwright/Chrome E2E browser CI suite.
+
+---
+
+## 20. Academic Project Attribution
+Developed as an **M.Sc. Health Informatics & Analytics** / Healthcare AI Engineering project (**CONCORD** — `bhavithapriya/concord`).
